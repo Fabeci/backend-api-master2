@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from courses.utils import INSCRIPTION_ACTIVE_STATUSES
-from django.db.models import Avg, Count, ExpressionWrapper, F, FloatField, Q, Sum
+from django.db.models import Avg, Count, Exists, ExpressionWrapper, F, FloatField, OuterRef, Q, Sum
 
 from .dashboard_base import BaseDashboardService
 from .dashboard_context import DashboardContext
@@ -26,6 +26,16 @@ def _streak(dates_iso_set: set, from_date) -> int:
 
 
 class DashboardFormateurService(BaseDashboardService):
+
+    def _completion_moyenne(self, prog_qs, insc_qs) -> float:
+        """Moyenne sur TOUS les inscrits : sans progression enregistrée = 0 %."""
+        from progress.models import ProgressionApprenant
+
+        existante = ProgressionApprenant.objects.filter(
+            apprenant=OuterRef('apprenant'), cours=OuterRef('cours'))
+        nb = prog_qs.count() + insc_qs.filter(
+            statut__in=INSCRIPTION_ACTIVE_STATUSES).exclude(Exists(existante)).count()
+        return round(self._safe_sum(prog_qs, 'pourcentage_completion') / nb, 2) if nb else 0.0
 
     def build(self, filters: dict) -> dict:
         from courses.models import Cours, Session, InscriptionCours
@@ -97,7 +107,7 @@ class DashboardFormateurService(BaseDashboardService):
         corriges             = pass_agg['corriges']
         taux_pres            = self._pct(part_agg['presents'], part_agg['total'])
         nb_apprenants_actifs = insc_qs.filter(statut='actif').values('apprenant').distinct().count()
-        taux_completion      = self._safe_avg(prog_qs, 'pourcentage_completion')
+        taux_completion      = self._completion_moyenne(prog_qs, insc_qs)
         sessions_proch       = sess_qs.filter(date_debut__gte=now, date_debut__lte=in7).count()
         sessions_auj         = sess_qs.filter(date_debut__date=today).count()
 
@@ -150,7 +160,7 @@ class DashboardFormateurService(BaseDashboardService):
         appr_total      = insc_qs.values('apprenant').distinct().count()
         appr_termines   = insc_qs.filter(statut='termine').values('apprenant').distinct().count()
         appr_abandonnes = insc_qs.filter(statut='abandonne').values('apprenant').distinct().count()
-        progression_moy = round(float(self._safe_avg(prog_qs, 'pourcentage_completion')), 1)
+        progression_moy = round(taux_completion, 1)
         temps_moy_min   = round(float(self._safe_avg(prog_qs, 'temps_total_minutes')), 0)
 
         top_cours_appr = (
@@ -268,7 +278,7 @@ class DashboardFormateurService(BaseDashboardService):
         for ci, c in enumerate(cours_qs.order_by('-id')):
             nb_insc   = insc_qs.filter(cours=c, statut='actif').count()
             prog_c    = prog_qs.filter(cours=c)
-            taux_c    = self._safe_avg(prog_c, 'pourcentage_completion')
+            taux_c    = self._completion_moyenne(prog_c, insc_qs.filter(cours=c))
             sess_c    = sess_qs.filter(cours=c).count()
             eval_c    = eval_qs.filter(cours=c).count()
             pass_c    = pass_qs.filter(evaluation__cours=c)
@@ -285,11 +295,11 @@ class DashboardFormateurService(BaseDashboardService):
 
             lignes_cours.append({
                 'id': c.id, 'libelle': c.titre or f'Cours #{c.id}',
-                'value': int(taux_c),
+                'value': round(taux_c),
                 'metadata': {
                     'statut': c.statut,
                     'nb_apprenants': nb_insc,
-                    'taux_completion': int(taux_c),
+                    'taux_completion': round(taux_c),
                     'nb_sessions': sess_c, 'nb_evals': eval_c,
                     'nb_passages': pass_c.count(), 'backlog': backlog_c,
                     'taux_presence': taux_pc,

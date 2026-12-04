@@ -306,6 +306,20 @@ class ProgressionApprenantSerializer(serializers.ModelSerializer):
         return PassageEvaluationSimpleSerializer(passages, many=True).data
 
 
+class ProgressionNonCommenceeSerializer(ProgressionApprenantSerializer):
+    """
+    Même format pour un inscrit sans progression enregistrée. Les relations
+    inverses sont inaccessibles sur une instance non enregistrée : listes vides.
+    """
+    progressions_modules = serializers.SerializerMethodField()
+    progressions_quiz = serializers.SerializerMethodField()
+
+    def get_progressions_modules(self, obj):
+        return []
+
+    get_progressions_quiz = get_progressions_modules
+
+
 class ProgressionApprenantDetailSerializer(ProgressionApprenantSerializer):
     """Serializer détaillé avec historique et plans d'action"""
     

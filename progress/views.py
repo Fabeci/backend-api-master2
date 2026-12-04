@@ -7,6 +7,9 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from core.rbac import RBACPermission, display_role
+from courses.models import InscriptionCours
+from courses.utils import INSCRIPTION_ACTIVE_STATUSES
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -22,6 +25,7 @@ from .models import (
 )
 from .serializers import (
     ProgressionApprenantSerializer,
+    ProgressionNonCommenceeSerializer,
     ProgressionApprenantDetailSerializer,
     ProgressionApprenantCreateSerializer,
     ProgressionModuleSerializer,
@@ -209,6 +213,37 @@ class ProgressionApprenantViewSet(viewsets.ModelViewSet):
             return ProgressionApprenantCreateSerializer
         return ProgressionApprenantSerializer
     
+    def _non_commences(self):
+        """
+        Formateur : inscrits à SES cours sans progression enregistrée.
+
+        Une `ProgressionApprenant` n'est créée qu'au premier bloc terminé ; sans
+        cet ajout, les apprenants à relancer seraient invisibles. Rien n'est écrit
+        en base : `id` et les dates valent null.
+        """
+        if display_role(self.request.user) != "Formateur":
+            return []
+        params = self.request.query_params
+        if params.get('statut') not in (None, '', 'non_commence'):
+            return []
+
+        existante = ProgressionApprenant.objects.filter(
+            apprenant=OuterRef('apprenant'), cours=OuterRef('cours'))
+        inscriptions = InscriptionCours.objects.filter(
+            cours__enseignant_id=self.request.user.pk,
+            statut__in=INSCRIPTION_ACTIVE_STATUSES,
+        ).exclude(Exists(existante)).select_related('apprenant', 'cours')
+        if params.get('apprenant'):
+            inscriptions = inscriptions.filter(apprenant_id=params['apprenant'])
+        if params.get('cours'):
+            inscriptions = inscriptions.filter(cours_id=params['cours'])
+
+        return ProgressionNonCommenceeSerializer(
+            [ProgressionApprenant(apprenant=i.apprenant, cours=i.cours)
+             for i in inscriptions.order_by('cours_id', 'apprenant__nom', 'apprenant_id')],
+            many=True,
+        ).data
+
     def list(self, request, *args, **kwargs):
         """Liste des progressions"""
         try:
@@ -216,7 +251,7 @@ class ProgressionApprenantViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(queryset, many=True)
             return api_success(
                 "Liste des progressions récupérée avec succès",
-                serializer.data,
+                [*serializer.data, *self._non_commences()],
                 status.HTTP_200_OK
             )
         except Exception as e:

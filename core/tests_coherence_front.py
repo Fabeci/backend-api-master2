@@ -10,6 +10,7 @@ from courses.tests_parcours import _Base
 from evaluations.models import PassageQuiz, Quiz
 from notifications.signals import _nombre
 from parametres.models import ParametresInstitution
+from progress.models import ProgressionApprenant
 from users.models import Parent, ResponsableAcademique, UserRole
 
 
@@ -67,6 +68,49 @@ class FichePersonnelleTests(_Base):
 
     def test_responsable(self):
         self._verifier(ResponsableAcademique, 'ResponsableAcademique', 'responsables-academiques')
+
+
+class SuiviFormateurTests(_Base):
+    def setUp(self):
+        self.formateur.role = UserRole.objects.get_or_create(name='Formateur')[0]
+        self.formateur.save()
+        self.a, self.b = self.learner('a@t.com'), self.learner('b@t.com')
+        ProgressionApprenant.objects.create(apprenant=self.a, cours=self.cours, pourcentage_completion=50)
+        self.api = APIClient()
+        self.api.force_authenticate(self.formateur)
+
+    def lister(self, params=''):
+        return self.api.get(f'/api/v1/progressions-apprenants/{params}').json()['data']
+
+    def test_inscrit_non_commence_visible_sans_ecriture(self):
+        lignes = {l['apprenant']: l for l in self.lister()}
+        self.assertEqual(set(lignes), {self.a.pk, self.b.pk})
+        b = lignes[self.b.pk]
+        self.assertEqual((b['id'], b['statut'], b['pourcentage_completion'], b['date_derniere_activite']),
+                         (None, 'non_commence', 0.0, None))
+        self.assertEqual(set(b), set(lignes[self.a.pk]))
+        self.assertEqual(ProgressionApprenant.objects.count(), 1)
+
+    def test_filtres(self):
+        self.assertEqual([l['apprenant'] for l in self.lister('?statut=non_commence')], [self.b.pk])
+        self.assertEqual([l['apprenant'] for l in self.lister('?statut=en_cours')], [self.a.pk])
+        self.assertEqual([l['apprenant'] for l in self.lister(f'?apprenant={self.b.pk}')], [self.b.pk])
+        self.assertEqual(self.lister('?cours=999999'), [])
+
+    def test_tableau_de_bord_meme_moyenne(self):
+        kpis = self.api.get('/api/v1/dashboard/formateur/').json()
+        kpis = kpis.get('data', kpis)['kpis']
+        self.assertEqual({k['label']: k['value'] for k in kpis}['Taux de complétion'], '25%')
+
+    def test_perimetre(self):
+        autre = type(self.formateur).objects.create(
+            email='autre.f@t.com', nom='X', prenom='X', role=self.formateur.role)
+        self.api.force_authenticate(autre)
+        self.assertEqual(self.lister(), [])
+        self.b.role = UserRole.objects.get_or_create(name='Apprenant')[0]
+        self.b.save()
+        self.api.force_authenticate(self.b)
+        self.assertEqual(self.lister(), [])
 
 
 class FormatNoteTests(SimpleTestCase):
