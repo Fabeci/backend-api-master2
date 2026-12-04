@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from courses.utils import INSCRIPTION_ACTIVE_STATUSES
+from courses.utils import INSCRIPTION_ACTIVE_STATUSES, INSCRIPTION_EN_FORMATION_STATUSES
 from django.db.models import Avg, Count, ExpressionWrapper, F, FloatField, Q, Sum
 
 from .dashboard_base import BaseDashboardService
@@ -63,7 +63,7 @@ class DashboardResponsableService(BaseDashboardService):
             soumis=Count('id', filter=Q(statut='soumis')),
             corriges=Count('id', filter=Q(statut='corrige')),
         )
-        insc_agg = insc_qs.aggregate(total=Count('id'), actif=Count('id', filter=Q(statut='actif')))
+        insc_agg = insc_qs.aggregate(total=Count('id'), actif=Count('id', filter=Q(statut__in=INSCRIPTION_EN_FORMATION_STATUSES)))
 
         appr_total     = appr_agg['total']
         app_actifs     = appr_agg['actifs']

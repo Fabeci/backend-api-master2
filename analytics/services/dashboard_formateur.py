@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from courses.utils import INSCRIPTION_ACTIVE_STATUSES
+from courses.utils import INSCRIPTION_ACTIVE_STATUSES, INSCRIPTION_EN_FORMATION_STATUSES
 from django.db.models import Avg, Count, Exists, ExpressionWrapper, F, FloatField, OuterRef, Q, Sum
 
 from .dashboard_base import BaseDashboardService
@@ -106,7 +106,7 @@ class DashboardFormateurService(BaseDashboardService):
         backlog              = pass_agg['soumis']
         corriges             = pass_agg['corriges']
         taux_pres            = self._pct(part_agg['presents'], part_agg['total'])
-        nb_apprenants_actifs = insc_qs.filter(statut='actif').values('apprenant').distinct().count()
+        nb_apprenants_actifs = insc_qs.filter(statut__in=INSCRIPTION_EN_FORMATION_STATUSES).values('apprenant').distinct().count()
         taux_completion      = self._completion_moyenne(prog_qs, insc_qs)
         sessions_proch       = sess_qs.filter(date_debut__gte=now, date_debut__lte=in7).count()
         sessions_auj         = sess_qs.filter(date_debut__date=today).count()
@@ -276,7 +276,7 @@ class DashboardFormateurService(BaseDashboardService):
         # ── Drill-down cours enrichi ───────────────────────────────────────────
         lignes_cours = []
         for ci, c in enumerate(cours_qs.order_by('-id')):
-            nb_insc   = insc_qs.filter(cours=c, statut='actif').count()
+            nb_insc   = insc_qs.filter(cours=c, statut__in=INSCRIPTION_EN_FORMATION_STATUSES).count()
             prog_c    = prog_qs.filter(cours=c)
             taux_c    = self._completion_moyenne(prog_c, insc_qs.filter(cours=c))
             sess_c    = sess_qs.filter(cours=c).count()

@@ -14,6 +14,9 @@ from courses.models import (
 # Statuts d'inscription actifs (terminé = cours consultable).
 INSCRIPTION_ACTIVE_STATUSES = ("inscrit", "en_cours", "en cours", "encours", "termine", "terminé")
 
+# Inscrits en cours de formation : ni terminé, ni abandonné.
+INSCRIPTION_EN_FORMATION_STATUSES = ("inscrit", "en_cours", "en cours", "encours")
+
 
 def _set_done_flag(obj, done: bool):
     if done:

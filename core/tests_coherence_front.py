@@ -102,6 +102,13 @@ class SuiviFormateurTests(_Base):
         kpis = kpis.get('data', kpis)['kpis']
         self.assertEqual({k['label']: k['value'] for k in kpis}['Taux de complétion'], '25%')
 
+    def test_apprenants_actifs(self):
+        for email, statut in (('t@t.com', 'termine'), ('x@t.com', 'abandonne')):
+            self.learner(email).inscriptions_cours.update(statut=statut)
+        data = self.api.get('/api/v1/dashboard/formateur/').json()
+        kpis = {k['label']: k['value'] for k in data.get('data', data)['kpis']}
+        self.assertEqual(kpis['Apprenants actifs'], 2)
+
     def test_perimetre(self):
         autre = type(self.formateur).objects.create(
             email='autre.f@t.com', nom='X', prenom='X', role=self.formateur.role)
