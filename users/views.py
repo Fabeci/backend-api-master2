@@ -40,7 +40,7 @@ class VerifyEmailRateThrottle(AnonRateThrottle):
 
 from users.permissions import IsAdminOrHigher
 from users.utils import BaseModelViewSet
-from core.rbac import RBACPermission
+from core.rbac import RBACPermission, SelfReadOrRBACPermission
 from core.recaptcha import verify_recaptcha
 
 from courses.models import InscriptionCours, Cours
@@ -572,7 +572,7 @@ class AdminViewSet(ProfileActionsMixin, BaseModelViewSet):
 class ParentViewSet(ProfileActionsMixin, BaseModelViewSet):
     queryset           = Parent.objects.select_related('institution', 'role', 'pays_residence').all()
     serializer_class   = ParentCrudSerializer
-    permission_classes = [permissions.IsAuthenticated, IsAdminOrHigherOrSelf, RBACPermission]
+    permission_classes = [permissions.IsAuthenticated, IsAdminOrHigherOrSelf, SelfReadOrRBACPermission]
 
     def get_queryset(self):
         user      = self.request.user
@@ -822,7 +822,7 @@ class FormateurViewSet(ProfileActionsMixin, BaseModelViewSet):
 class ResponsableAcademiqueViewSet(ProfileActionsMixin, BaseModelViewSet):
     queryset = ResponsableAcademique.objects.all()
     serializer_class = ResponsableAcademiqueCrudSerializer
-    permission_classes = [permissions.IsAuthenticated, IsAdminOrHigherOrSelf, RBACPermission]
+    permission_classes = [permissions.IsAuthenticated, IsAdminOrHigherOrSelf, SelfReadOrRBACPermission]
 
     def get_queryset(self):
         user = self.request.user

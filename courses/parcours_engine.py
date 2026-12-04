@@ -392,13 +392,15 @@ def validate_block(apprenant, bloc) -> dict:
     summ = BlocAnalyticsSummary.objects.filter(apprenant=apprenant, bloc=bloc).first()
 
     valide = bloc_est_valide(bloc, prog, summ)
-    changed = False
+    champs = ['etat', 'updated_at']
     if valide and not prog.est_valide:
         prog.est_valide = True
         prog.valide_le = timezone.now()
-        changed = True
+        champs += ['est_valide', 'valide_le']
     prog.etat = 'valide' if valide else ('termine' if prog.est_termine else 'en_cours')
-    prog.save()
+    # N'écrire que ces champs : `est_termine` peut être modifié au même moment
+    # par BlocProgressToggleAPIView et serait sinon écrasé.
+    prog.save(update_fields=champs)
     _update_progress_cascade(apprenant, bloc)
 
     # ✅ Aligner la progression globale utilisée par les dashboards

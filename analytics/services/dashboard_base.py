@@ -38,6 +38,11 @@ class BaseDashboardService:
         self.now   = ctx.now
         self.today = ctx.today
 
+    # `strftime('%a')` / `('%b')` suivent la locale du serveur (anglais).
+    JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
+    MOIS  = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin',
+             'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc']
+
     # ── Interface publique ──────────────────────────────────────────────────────
 
     def build(self, filters: dict) -> dict:

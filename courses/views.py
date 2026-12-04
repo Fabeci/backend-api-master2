@@ -1858,7 +1858,8 @@ class BlocProgressToggleAPIView(APIView):
                 progress.completed_at = timezone.now()
             else:
                 progress.completed_at = None
-            progress.save()
+            # Ne pas écraser la validation (`est_valide`, `etat`) faite en parallèle.
+            progress.save(update_fields=['est_termine', 'completed_at', 'updated_at'])
 
             # ── Synchronisation avec le système `progress` ──────────────────
             # Le lecteur écrit dans courses.BlocProgress ; on répercute sur

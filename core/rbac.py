@@ -294,3 +294,16 @@ class RBACPermission(permissions.BasePermission):
             if obj.institution_id and obj.institution_id != user.institution_id:
                 return False
         return True
+
+
+class SelfReadOrRBACPermission(RBACPermission):
+    """RBAC, plus la lecture par chacun de sa propre fiche (`retrieve` uniquement)."""
+
+    def has_permission(self, request, view) -> bool:
+        if (
+            getattr(view, "action", None) == "retrieve"
+            and request.user.is_authenticated
+            and str(view.kwargs.get("pk")) == str(request.user.pk)
+        ):
+            return True
+        return super().has_permission(request, view)

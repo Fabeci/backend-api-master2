@@ -40,6 +40,11 @@ _REGLES_NOTIF = {
 }
 
 
+def _nombre(valeur) -> str:
+    """Note lisible : 2 décimales au plus, virgule française (7.6666 → « 7,67 »)."""
+    return f"{round(float(valeur), 2):g}".replace(".", ",")
+
+
 def _regle_notif_active(type_notif, institution) -> bool:
     """La règle correspondant à ce type de notification est-elle activée ?"""
     cle = _REGLES_NOTIF.get(type_notif)
@@ -558,7 +563,7 @@ def on_passage_evaluation_saved(sender, instance: PassageEvaluation, created: bo
             recipient=instance.apprenant,
             type_notif=TypeNotification.EVALUATION_CORRIGEE,
             titre="Résultat disponible",
-            message=f"Votre évaluation « {instance.evaluation.titre} » a été corrigée. Note : {instance.note}/{instance.evaluation.bareme}.",
+            message=f"Votre évaluation « {instance.evaluation.titre} » a été corrigée. Note : {_nombre(instance.note)}/{_nombre(instance.evaluation.bareme)}.",
             priorite=PrioriteNotification.HAUTE,
             entity_type=EntityType.EVALUATION,
             entity_id=instance.evaluation.pk,
@@ -573,7 +578,7 @@ def on_passage_evaluation_saved(sender, instance: PassageEvaluation, created: bo
                 recipient=instance.apprenant.tuteur,
                 type_notif=TypeNotification.EVALUATION_CORRIGEE,
                 titre="Résultat disponible pour votre enfant",
-                message=f"{instance.apprenant.prenom} a obtenu {instance.note}/{instance.evaluation.bareme} à « {instance.evaluation.titre} ».",
+                message=f"{instance.apprenant.prenom} a obtenu {_nombre(instance.note)}/{_nombre(instance.evaluation.bareme)} à « {instance.evaluation.titre} ».",
                 priorite=PrioriteNotification.HAUTE,
                 entity_type=EntityType.EVALUATION,
                 entity_id=instance.evaluation.pk,
@@ -1185,7 +1190,7 @@ try:
             ).first()
             if existing:
                 # Mettre à jour le score si la notification existe déjà (score corrigé)
-                correct_msg = f"Votre quiz « {instance.quiz.titre} » a été noté : {instance.score} points."
+                correct_msg = f"Votre quiz « {instance.quiz.titre} » a été noté : {_nombre(instance.score)} points."
                 if existing.message != correct_msg:
                     existing.message = correct_msg
                     existing.save(update_fields=['message'])
@@ -1194,7 +1199,7 @@ try:
                     recipient=instance.apprenant,
                     type_notif=TypeNotification.EVALUATION_CORRIGEE,
                     titre="Résultat de quiz disponible",
-                    message=f"Votre quiz « {instance.quiz.titre} » a été noté : {instance.score} points.",
+                    message=f"Votre quiz « {instance.quiz.titre} » a été noté : {_nombre(instance.score)} points.",
                     priorite=PrioriteNotification.MOYENNE,
                     entity_type=EntityType.QUIZ,
                     entity_id=instance.quiz.pk,

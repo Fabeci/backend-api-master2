@@ -1591,8 +1591,9 @@ class PassageQuizListCreateAPIView(APIView):
                     return api_error("Ce cours n'a pas encore commencé.",
                                      http_status=status.HTTP_403_FORBIDDEN)
 
-            # ✅ Limite de tentatives (3 par défaut)
-            maxi = 3
+            # ✅ Limite de tentatives (paramètre effectif : établissement > global)
+            from parametres.services import quiz_tentatives_max
+            maxi = quiz_tentatives_max(quiz)
             nb = PassageQuiz.objects.filter(apprenant=request.user, quiz=quiz).count()
             if nb >= maxi:
                 return api_error(

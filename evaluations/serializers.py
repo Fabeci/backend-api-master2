@@ -118,12 +118,8 @@ class QuizSerializer(serializers.ModelSerializer):
 
     def get_tentatives_max(self, obj) -> int:
         """Plafond effectif (établissement > global), configuré dans Paramètres."""
-        from parametres.services import evaluation_tentatives_max
-        institution = getattr(getattr(obj, 'sequence', None), 'institution', None)
-        try:
-            return int(evaluation_tentatives_max(institution) or 3)
-        except Exception:
-            return 3
+        from parametres.services import quiz_tentatives_max
+        return quiz_tentatives_max(obj)
 
     class Meta:
         model = Quiz

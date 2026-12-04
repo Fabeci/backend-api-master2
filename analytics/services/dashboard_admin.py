@@ -248,7 +248,7 @@ class DashboardAdminService(BaseDashboardService):
         mois_labels, inscr_data, appr_data = [], [], []
         for i in range(11, -1, -1):
             d_start = (now - timedelta(days=i * 30)).date().replace(day=1)
-            mois_labels.append(d_start.strftime('%b'))
+            mois_labels.append(self.MOIS[d_start.month - 1])
             inscr_data.append(insc_qs.filter(
                 date_inscription__year=d_start.year, date_inscription__month=d_start.month).count())
             try:

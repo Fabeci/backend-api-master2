@@ -51,6 +51,12 @@ def evaluation_tentatives_max(institution=None, default: int = 3) -> int:
     return effective("evaluation_tentatives_max", institution, default)
 
 
+def quiz_tentatives_max(quiz) -> int:
+    """Plafond de tentatives d'un quiz : le même pour l'affichage et le contrôle."""
+    institution = getattr(getattr(quiz, "sequence", None), "institution", None)
+    return int(evaluation_tentatives_max(institution) or 3)
+
+
 def evaluation_afficher_correction(institution=None, default: bool = True) -> bool:
     return effective("evaluation_afficher_correction", institution, default)
 

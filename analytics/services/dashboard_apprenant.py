@@ -153,7 +153,7 @@ class DashboardApprenantService(BaseDashboardService):
         alerts = []
         if plans_retard:
             alerts.append(self._alert('danger', "Plans d'action en retard",
-                f'{plans_retard} plan(s) dépassé(s).', 'Voir', '/formations/cours'))
+                f'{plans_retard} plan(s) dépassé(s).', 'Voir', '/plans-action'))
         if soumises > 0 and corriges == 0:
             alerts.append(self._alert('warning', 'Copies en attente',
                 f'{soumises} copie(s) soumise(s) pas encore corrigée(s).'))
@@ -244,7 +244,7 @@ class DashboardApprenantService(BaseDashboardService):
         chart_labels, chart_data = [], []
         for i in range(6, -1, -1):
             d = today - timedelta(days=i)
-            chart_labels.append(d.strftime('%a'))
+            chart_labels.append(self.JOURS[d.weekday()])
             r = hist_base.filter(date_activite__date=d).aggregate(v=Sum('duree_minutes'))['v']
             chart_data.append(int(r or 0))
 
