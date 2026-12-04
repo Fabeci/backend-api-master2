@@ -3,7 +3,7 @@
 # Tests d'accès RBAC — matrice (unitaire) + API réelle (par rôle).
 # Lancer : python manage.py test core.tests_rbac -v2
 # ============================================================================
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework.authtoken.models import Token
 
@@ -85,6 +85,7 @@ class RBACMatrixTests(TestCase):
         self.assertFalse(has_permission(u, "cours", "create"))
 
 
+@override_settings(MFA_ENFORCED_ROLES=[])  # la MFA a ses propres tests
 class RBACApiTests(TestCase):
     """Vérifie l'application réelle des permissions sur les endpoints DRF."""
 
