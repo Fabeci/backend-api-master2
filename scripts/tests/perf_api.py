@@ -2,7 +2,7 @@
 """Test de charge des API de lecture SOMAPRO (local, reproductible).
 
 Mesure : latence moyenne, p50/p95/p99, débit, taux d'erreur.
-Cible : serveur de développement Django (SQLite) — PAS une mesure de production.
+Cible : serveur de développement Django (PostgreSQL local) — PAS une mesure de production.
 
 Usage :
   python3 scripts/tests/perf_api.py --duration 20 --concurrency 5
@@ -97,7 +97,7 @@ def main() -> None:
         "environnement": {
             "base": args.base,
             "serveur": "Django runserver (dev)",
-            "base_de_donnees": "SQLite",
+            "base_de_donnees": "PostgreSQL",
             "concurrence": args.concurrency,
             "duree_s": round(ecoule, 2),
         },

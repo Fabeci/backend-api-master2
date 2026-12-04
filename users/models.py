@@ -230,3 +230,31 @@ class ImpersonationLog(models.Model):
 
     def __str__(self):
         return f"{self.admin} → {self.target} ({self.created_at:%Y-%m-%d %H:%M})"
+
+
+# === Authentification multifacteur (TOTP) ===
+class MfaDevice(models.Model):
+    """Appareil TOTP associé à un utilisateur.
+
+    Le secret est chiffré par ``users.mfa`` ; les codes de secours sont stockés
+    uniquement sous forme hachée.
+    """
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name="mfa_device",
+    )
+    secret_encrypted = models.TextField()
+    is_confirmed = models.BooleanField(default=False)
+    recovery_codes_hash = models.JSONField(default=list, blank=True)
+    last_used_step = models.BigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Appareil MFA"
+        verbose_name_plural = "Appareils MFA"
+
+    def __str__(self):
+        state = "actif" if self.is_confirmed else "en attente"
+        return f"MFA {self.user.email} ({state})"

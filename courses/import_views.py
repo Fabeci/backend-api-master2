@@ -86,6 +86,8 @@ class SequenceBlocsImportCreateAPIView(APIView):
                 "titre": titre,
                 "type_bloc": type_bloc,
                 "ordre": ordre,
+                "objectifs": (b.get("objectifs") or "").strip(),
+                "prerequis": (b.get("prerequis") or "").strip(),
                 "est_obligatoire": bool(b.get("est_obligatoire", True)),
                 "est_visible": bool(b.get("est_visible", True)),
             }

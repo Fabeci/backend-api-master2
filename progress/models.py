@@ -1,5 +1,13 @@
 # progress/models.py
 
+"""Progression de suivi et indicateurs pédagogiques.
+
+Ce module ne remplace pas la complétion de contenu de ``courses`` :
+``courses.*Progress`` indique ce qui est terminé pour le déblocage, tandis que
+``ProgressionApprenant`` et ses modèles liés fournissent les pourcentages, notes,
+quiz, temps et historiques utilisés par les tableaux de bord.
+"""
+
 from django.db import models
 from django.utils import timezone
 from django.core.exceptions import ValidationError

@@ -22,7 +22,7 @@ def _bloc_texte(bloc) -> str:
 
 
 def _traiter(ai_req):
-    """Exécute la génération IA puis crée le ContenuGenere / QuizGenereClaude."""
+    """Exécute la génération IA puis crée le ContenuGenere / QuizGenereIA."""
     from analytics.services.ai_claude_service import traiter_demande_ai
     from analytics.views import _creer_contenu_genere
     traiter_demande_ai(ai_req)
@@ -100,7 +100,7 @@ def generer_contenu_remediation(apprenant_id, question_id, bloc_id):
     from users.models import Apprenant
     from evaluations.models import Question
     from courses.models import BlocContenu
-    from analytics.models import AIAnalysisRequest, QuizGenereClaude, RecommandationPedagogique
+    from analytics.models import AIAnalysisRequest, QuizGenereIA, RecommandationPedagogique
 
     try:
         apprenant = Apprenant.objects.get(id=apprenant_id)
@@ -133,7 +133,7 @@ def generer_contenu_remediation(apprenant_id, question_id, bloc_id):
             prompt_context=context,
         ))
 
-        quiz_genere = QuizGenereClaude.objects.filter(ai_request=ai_req).first()
+        quiz_genere = QuizGenereIA.objects.filter(ai_request=ai_req).first()
         if not quiz_genere:
             logger.warning("Generateur a retourne None pour remediation apprenant=%s", apprenant_id)
             return "Echec de generation (contenu=None)"

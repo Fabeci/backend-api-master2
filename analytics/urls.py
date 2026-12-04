@@ -14,9 +14,9 @@ from .views import (
     ContenuGenereDetailView,
     ContenuGenereConsulteView,
     ContenuGenereFeedbackView,
-    QuizGenereClaudeDetailView,
-    QuizGenereClaudeConsulteView,
-    QuizGenereClaudeScoreView,
+    QuizGenereIADetailView,
+    QuizGenereIAConsulteView,
+    QuizGenereIAScoreView,
     RecommandationsListView,
     RecommandationVueView,
     RecommandationSuivieView,
@@ -117,15 +117,15 @@ urlpatterns = [
     # ── Quiz généré ────────────────────────────────────────────────────
     path(
         'analytics/quiz-genere/<int:pk>/',
-        QuizGenereClaudeDetailView.as_view(), name='quiz-genere-detail',
+        QuizGenereIADetailView.as_view(), name='quiz-genere-detail',
     ),
     path(
         'analytics/quiz-genere/<int:pk>/consulte/',
-        QuizGenereClaudeConsulteView.as_view(), name='quiz-genere-consulte',
+        QuizGenereIAConsulteView.as_view(), name='quiz-genere-consulte',
     ),
     path(
         'analytics/quiz-genere/<int:pk>/score/',
-        QuizGenereClaudeScoreView.as_view(), name='quiz-genere-score',
+        QuizGenereIAScoreView.as_view(), name='quiz-genere-score',
     ),
 
     # ── Recommandations (stub) ────────────────────────────────────────

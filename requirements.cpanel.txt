@@ -2,15 +2,15 @@
 # Utilisé par deploy/cpanel/deploy-backend.sh et par « Run Pip Install » de cPanel.
 
 # Cœur Django / API
-Django==5.1.6
-djangorestframework==3.15.2
+Django==5.2.19
+djangorestframework==3.18.2
 django-cors-headers==4.7.0
-django-allauth==65.4.1
+django-allauth==65.14.1
 dj-rest-auth==7.0.1
 drf-yasg==1.21.10
 
 # ASGI / Channels (daphne et channels sont dans INSTALLED_APPS)
-daphne==4.0.0
+daphne==4.2.2
 channels==4.0.0
 
 # Celery — importé au démarrage par master_backend_api/__init__.py
@@ -23,15 +23,20 @@ django-timezone-field==7.2.1
 # Configuration et utilitaires
 django-extensions==4.1
 python-decouple==3.8
-Pillow==11.1.0
+Pillow==13.0.0
 PyYAML==6.0.2
+
+# PostgreSQL (moteur par défaut)
+psycopg[binary]==3.2.3
+pyotp==2.10.0
+qrcode==8.2
 
 # Bulletins PDF, exports Excel, imports Word/PDF
 reportlab==4.2.5
 openpyxl==3.1.5
 python-docx==1.1.2
-pypdf==5.1.0
-pdfplumber==0.11.4
+pypdf==6.21.4
+pdfplumber==0.11.10
 
 # IA (imports paresseux : uniquement si le fournisseur est utilisé)
 anthropic==0.79.0

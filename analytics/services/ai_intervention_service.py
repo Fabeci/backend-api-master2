@@ -72,7 +72,7 @@ def build_context(intervention, trigger: str) -> dict:
 
 def can_generate(intervention) -> tuple:
     """Garde-fous avant génération. Retourne (bool, raison)."""
-    from analytics.models import AIAnalysisRequest, ContenuGenere, QuizGenereClaude
+    from analytics.models import AIAnalysisRequest, ContenuGenere, QuizGenereIA
 
     # Anti-flood : une génération à la fois par apprenant.
     # On ignore les `pending` périmés (thread tué) au-delà de 10 min.

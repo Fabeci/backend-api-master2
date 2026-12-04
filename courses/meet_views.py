@@ -200,17 +200,41 @@ class SessionJitsiCreateAPIView(APIView):
     """
     Crée (ou réutilise) une salle Jitsi embarquable dans SOMAPRO pour la session.
     La salle est stable (stockée sur `Session.lien_jitsi`).
+
+    Un apprenant peut appeler cet endpoint pour RÉCUPÉRER une salle déjà
+    existante ; il ne peut jamais en créer une (sessions.create = formateur).
     """
 
-    permission_classes = [permissions.IsAuthenticated, RBACPermission]
+    permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
         import secrets
         from django.conf import settings
+        from core.rbac import has_permission
 
         session = _get_session(request, pk)
+        peut_creer = has_permission(request.user, "sessions", "create")
+
+        # Un apprenant ne peut rejoindre qu'à partir de 15 minutes avant le début.
+        if not peut_creer and session.date_debut:
+            from datetime import timedelta
+            from django.utils import timezone
+            if timezone.now() < session.date_debut - timedelta(minutes=15):
+                date_txt = timezone.localtime(session.date_debut).strftime("%d/%m/%Y à %H:%M")
+                return api_error(
+                    f"La séance est prévue le {date_txt}. "
+                    "Le lien de réunion sera disponible 15 minutes avant le début.",
+                    http_status=status.HTTP_403_FORBIDDEN,
+                )
 
         if not session.lien_jitsi:
+            # Création réservée aux profils autorisés à gérer les séances.
+            if not peut_creer:
+                return api_error(
+                    "La salle de réunion n'est pas encore créée. "
+                    "Contactez votre formateur.",
+                    http_status=status.HTTP_403_FORBIDDEN,
+                )
             domain = getattr(settings, "SESSION_JITSI_DOMAIN", "meet.jit.si")
             room = f"SOMAPRO-{session.id}-{secrets.token_urlsafe(6)}"
             session.lien_jitsi = f"https://{domain}/{room}"

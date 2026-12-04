@@ -819,7 +819,7 @@ class BlocAideView(APIView):
     def get(self, request, bloc_id):
         from courses.models import BlocContenu
         from .models import (
-            ContenuGenere, QuizGenereClaude, KnowledgeGap, SkillMasteryScore,
+            ContenuGenere, QuizGenereIA, KnowledgeGap, SkillMasteryScore,
             AIAnalysisRequest,
         )
         from django.utils import timezone
@@ -845,7 +845,7 @@ class BlocAideView(APIView):
         contenus = contenus_bloc or contenus_seq
 
         quiz = (
-            QuizGenereClaude.objects.filter(apprenant=apprenant, quiz_source__sequence=seq)
+            QuizGenereIA.objects.filter(apprenant=apprenant, quiz_source__sequence=seq)
             .order_by('-created_at').first()
         )
 

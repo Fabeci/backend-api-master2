@@ -1,4 +1,14 @@
 # analytics/services/ai_claude_service.py
+# =============================================================================
+# GÉNÉRATION DE CONTENU IA — point d’entrée historique
+#
+# Le nom du fichier est historique. La fonction `traiter_demande_ai` délègue
+# désormais au fournisseur configuré dans `settings.AI_PROVIDER` via
+# `analytics.services.llm_provider` (Ollama, Claude, Gemini, OpenAI, Mistral
+# ou mock). Les tables/champs sont nommés de façon générique (`QuizGenereIA`,
+# `llm_response`) pour ne dépendre d'aucun fournisseur particulier.
+# =============================================================================
+# analytics/services/ai_claude_service.py
 # ============================================================================
 # SERVICE IA — Intégration Claude (Anthropic) pour génération adaptative
 #
@@ -670,7 +680,7 @@ def traiter_demande_ai(ai_request) -> bool:
         ai_request.save(update_fields=['status', 'error_message', 'tokens_used', 'completed_at'])
         return False
 
-    ai_request.gpt_response = json.dumps(data, ensure_ascii=False)
+    ai_request.llm_response = json.dumps(data, ensure_ascii=False)
     ai_request.status = 'success'
-    ai_request.save(update_fields=['status', 'gpt_response', 'tokens_used', 'completed_at'])
+    ai_request.save(update_fields=['status', 'llm_response', 'tokens_used', 'completed_at'])
     return True

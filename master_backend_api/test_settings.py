@@ -13,6 +13,17 @@ gardant le même code applicatif et la même base SQLite de test.
 """
 from .settings import *  # noqa: F401,F403
 
+# ── Base de données : SQLite isolée pour les tests ───────────────────────────
+# Les tests ne doivent dépendre ni d'un serveur PostgreSQL local ni des données
+# de développement. Le moteur réel (PostgreSQL) reste celui de l'application.
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
+        'OPTIONS': {'timeout': 30},
+    }
+}
+
 # ── Cache / channels : tout en mémoire ──────────────────────────────────────
 CACHES = {
     'default': {
@@ -31,8 +42,15 @@ CELERY_RESULT_BACKEND = 'cache+memory://'
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 
+# ── Supervision : aucun événement de test envoyé à Sentry ─────────────────
+SENTRY_DSN = ''
+SENTRY_ENVIRONMENT = 'test'
+
 # ── Anti-robot : jamais d'appel réseau Google pendant les tests ─────────────
 RECAPTCHA_ENABLED = False
+
+# ── MFA : neutralisée pour les tests métier (les tests MFA la réactivent) ────
+MFA_ENFORCED_ROLES = []
 
 # ── Email : SMTP réel si EMAIL_REAL_ENABLED=True, sinon boîte mémoire ────────
 from decouple import config as _env  # noqa: E402

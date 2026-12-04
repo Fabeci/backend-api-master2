@@ -22,7 +22,7 @@ from analytics.views import _get_apprenant
 from analytics.models import (
     AIAnalysisRequest,
     ContenuGenere,
-    QuizGenereClaude,
+    QuizGenereIA,
 )
 from analytics.services.ai_claude_service import traiter_demande_ai
 
@@ -232,7 +232,7 @@ class AISuggestionsView(APIView):
                 ).select_related('bloc_source', 'sequence_source')
             ],
             'quizs': [
-                _quiz_dict(q) for q in QuizGenereClaude.objects.filter(
+                _quiz_dict(q) for q in QuizGenereIA.objects.filter(
                     apprenant=apprenant
                 ).select_related('quiz_source')
             ],
@@ -279,7 +279,7 @@ class QuizGenereConsulteView(APIView):
 
     def patch(self, request, pk):
         apprenant = _get_apprenant(request)
-        obj = get_object_or_404(QuizGenereClaude, pk=pk, apprenant=apprenant)
+        obj = get_object_or_404(QuizGenereIA, pk=pk, apprenant=apprenant)
         obj.marquer_consulte()
         return Response({'status': 'ok'})
 
@@ -289,7 +289,7 @@ class QuizGenereScoreView(APIView):
 
     def post(self, request, pk):
         apprenant = _get_apprenant(request)
-        obj = get_object_or_404(QuizGenereClaude, pk=pk, apprenant=apprenant)
+        obj = get_object_or_404(QuizGenereIA, pk=pk, apprenant=apprenant)
         score = request.data.get('score')
         if score is None:
             return Response({'error': 'score requis (0-100)'}, status=400)

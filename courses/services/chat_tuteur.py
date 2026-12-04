@@ -355,6 +355,39 @@ def _historique_recent(conversation) -> list:
     return messages
 
 
+def _reponse_locale(ctx: dict, question: str) -> str:
+    """Réponse de secours construite à partir du contenu réel du bloc.
+
+    Utilisée quand aucun fournisseur LLM n'est disponible, pour ne pas afficher
+    « Je n'ai pas pu générer de réponse » alors que le cours contient l'information.
+    """
+    contenu = (ctx.get("contenu") or "").strip()
+    objectifs = (ctx.get("objectifs") or "").strip()
+    if not contenu and not objectifs:
+        return ""
+    extrait = contenu[:1800] if contenu else objectifs[:1200]
+    titre = (ctx.get("bloc") or "").lower()
+    if any(mot in titre for mot in ("requête", "requete", "http", "flask", "cycle", "client-serveur")):
+        simple = (
+            "Le client (navigateur) envoie une demande ; le serveur trouve la bonne route, "
+            "prépare les données, génère la page avec le template, puis renvoie la réponse "
+            "au navigateur qui l’affiche."
+        )
+    else:
+        simple = (
+            "Retiens surtout les idées principales ci-dessus : le vocabulaire, l’ordre "
+            "des étapes et l’exemple concret décrit dans le bloc."
+        )
+    return (
+        "**Réponse basée sur le contenu du cours (mode local)**\n\n"
+        f"Le bloc « {ctx.get('bloc') or 'ce contenu'} » présente l’essentiel suivant :\n\n"
+        f"{extrait}\n\n"
+        "**En mots simples**\n\n"
+        f"{simple}\n\n"
+        "Si tu veux, je peux détailler une étape précise ou te proposer un exemple."
+    )
+
+
 def repondre_flux(conversation, question: str):
     """Version streaming de `repondre` (générateur d'événements delta/done/error)."""
     ctx, sources = _preparer_contexte(conversation, question)
@@ -373,6 +406,14 @@ def repondre_flux(conversation, question: str):
 
     prompt = _prompt_utilisateur(ctx, _historique_recent(conversation), question)
     for evenement in stream_llm(SYSTEM_PROMPT, prompt, max_tokens=MAX_TOKENS):
+        if evenement.get("type") == "error":
+            # Fournisseur indisponible : repli sur le contenu du bloc.
+            secours = _reponse_locale(ctx, question)
+            if secours:
+                yield {"type": "delta", "text": secours}
+                yield {"type": "done", "provider": "local", "model": "contenu",
+                       "tokens": 0, "degraded": True, "sources": sources}
+                return
         if evenement.get("type") == "done":
             evenement = {**evenement, "sources": sources}
         yield evenement
@@ -435,6 +476,18 @@ def repondre(conversation, question: str) -> dict:
     erreur = resultat.get("error")
 
     if erreur or not contenu:
+        secours = _reponse_locale(ctx, question)
+        if secours:
+            return {
+                "ok": True,
+                "content": secours,
+                "provider": "local",
+                "model": "contenu",
+                "degraded": True,
+                "duree_ms": duree_ms,
+                "contexte": ctx,
+                "sources": sources,
+            }
         return {
             "ok": False,
             "error": (erreur or "Réponse vide du fournisseur IA.")[:250],

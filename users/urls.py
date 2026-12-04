@@ -10,6 +10,7 @@ from .views import (
     RegisterAPIView,
     ResendCodeAPIView,
     UserLoginAPIView,
+    UserFicheAPIView,
     VerifyEmailAPIView,
     AdminViewSet,
     ParentViewSet,
@@ -20,6 +21,14 @@ from .views import (
 
 
 from core.rbac_api import RolesListView, RolePermissionsView, RoleFeaturesView
+from .mfa_views import (
+    MfaDisableAPIView,
+    MfaEnableAPIView,
+    MfaRecoveryCodesAPIView,
+    MfaSetupAPIView,
+    MfaStatusAPIView,
+    MfaVerifyAPIView,
+)
 from .search_views import GlobalSearchAPIView
 from .import_users_views import (
     UtilisateurImportAnalyseAPIView,
@@ -44,6 +53,13 @@ urlpatterns = [
     path('resend-code/', ResendCodeAPIView.as_view(), name='resend_code'),
     path('logout/', LogoutAPIView.as_view(), name='logout'),
     path('impersonation/<int:user_id>/', ImpersonateUserAPIView.as_view(), name='impersonate-user'),
+    path('users/<int:user_id>/fiche/', UserFicheAPIView.as_view(), name='user-fiche'),
+    path('mfa/status/', MfaStatusAPIView.as_view(), name='mfa-status'),
+    path('mfa/setup/', MfaSetupAPIView.as_view(), name='mfa-setup'),
+    path('mfa/enable/', MfaEnableAPIView.as_view(), name='mfa-enable'),
+    path('mfa/verify/', MfaVerifyAPIView.as_view(), name='mfa-verify'),
+    path('mfa/disable/', MfaDisableAPIView.as_view(), name='mfa-disable'),
+    path('mfa/recovery-codes/', MfaRecoveryCodesAPIView.as_view(), name='mfa-recovery-codes'),
     path('change-password/', ChangePasswordAPIView.as_view(), name='change-password'),
 
 

@@ -32,7 +32,7 @@ from courses.models import BlocContenu, Sequence
 from .models import (
     BlocAnalytics, BlocAnalyticsSummary,
     SequenceAnalyticsSummary, ModuleAnalyticsSummary,
-    AIAnalysisRequest, ContenuGenere, QuizGenereClaude,
+    AIAnalysisRequest, ContenuGenere, QuizGenereIA,
     RecommandationPedagogique,
 )
 
@@ -500,14 +500,14 @@ def _rattacher_contenu_recos(ai_request, contenu):
 
 
 def _creer_contenu_genere(ai_request):
-    """Crée un ContenuGenere ou QuizGenereClaude après succès Claude."""
-    from .models import ContenuGenere, QuizGenereClaude
+    """Crée un ContenuGenere ou QuizGenereIA après succès Claude."""
+    from .models import ContenuGenere, QuizGenereIA
     if ai_request.status != 'success':
         return
 
     try:
         import json
-        data = json.loads(ai_request.gpt_response or '{}')
+        data = json.loads(ai_request.llm_response or '{}')
     except Exception:
         return
 
@@ -597,7 +597,7 @@ def _creer_contenu_genere(ai_request):
             )
 
     elif ai_request.trigger == 'quiz_rate':
-        quiz_genere = QuizGenereClaude.objects.create(
+        quiz_genere = QuizGenereIA.objects.create(
             ai_request=ai_request,
             apprenant=ai_request.apprenant,
             quiz_source=ai_request.quiz,
@@ -621,7 +621,7 @@ def _creer_contenu_genere(ai_request):
         iv = LearningIntervention.objects.filter(pk=ai_request.intervention_id).first()
         if iv:
             cg = ContenuGenere.objects.filter(ai_request=ai_request).first()
-            qg = QuizGenereClaude.objects.filter(ai_request=ai_request).first()
+            qg = QuizGenereIA.objects.filter(ai_request=ai_request).first()
             fields = []
             if cg:
                 iv.contenu_genere = cg; fields.append('contenu_genere')
@@ -1050,7 +1050,7 @@ class AISuggestionsView(APIView):
         if type_filter:
             contenus_qs = contenus_qs.filter(type_contenu=type_filter)
 
-        quizs_qs = QuizGenereClaude.objects.filter(apprenant=apprenant)
+        quizs_qs = QuizGenereIA.objects.filter(apprenant=apprenant)
 
         pending = AIAnalysisRequest.objects.filter(
             apprenant=apprenant, status='pending'
@@ -1113,32 +1113,32 @@ class ContenuGenereDetailView(APIView):
 # POST  /quiz-genere/<pk>/score/
 # ══════════════════════════════════════════════════════════════════════════════
 
-class QuizGenereClaudeDetailView(APIView):
+class QuizGenereIADetailView(APIView):
     """GET /api/v1/analytics/quiz-genere/<pk>/ — quiz de remédiation IA complet."""
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         apprenant = _get_apprenant(request)
-        quiz = get_object_or_404(QuizGenereClaude, pk=pk, apprenant=apprenant)
+        quiz = get_object_or_404(QuizGenereIA, pk=pk, apprenant=apprenant)
         return Response(_quiz_genere_dict(quiz))
 
 
-class QuizGenereClaudeConsulteView(APIView):
+class QuizGenereIAConsulteView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, pk):
         apprenant = _get_apprenant(request)
-        quiz = get_object_or_404(QuizGenereClaude, pk=pk, apprenant=apprenant)
+        quiz = get_object_or_404(QuizGenereIA, pk=pk, apprenant=apprenant)
         quiz.marquer_consulte()
         return Response({'status': 'ok'})
 
 
-class QuizGenereClaudeScoreView(APIView):
+class QuizGenereIAScoreView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
         apprenant = _get_apprenant(request)
-        quiz = get_object_or_404(QuizGenereClaude, pk=pk, apprenant=apprenant)
+        quiz = get_object_or_404(QuizGenereIA, pk=pk, apprenant=apprenant)
         score = request.data.get('score')
         if score is None:
             return Response({'error': 'score requis (0-100)'}, status=400)
@@ -1256,14 +1256,14 @@ class RecommandationsListView(APIView):
                     r.save(update_fields=['contenu_genere'])
 
         # ✅ Rattacher un quiz IA existant non encore lié à la reco
-        from .models import QuizGenereClaude
+        from .models import QuizGenereIA
         quiz_seq_ids = {
             r.sequence_cible_id for r in recos_list
             if r.quiz_genere_id is None and r.sequence_cible_id
         }
         if quiz_seq_ids:
             latest_q = {}
-            for qg in QuizGenereClaude.objects.filter(
+            for qg in QuizGenereIA.objects.filter(
                 apprenant=apprenant, quiz_source__sequence_id__in=quiz_seq_ids,
             ).select_related('quiz_source').order_by('created_at'):
                 latest_q[qg.quiz_source.sequence_id] = qg

@@ -1,4 +1,3 @@
-# users/authentication.py
 """
 Authentification DRF par token AVEC expiration.
 
@@ -9,9 +8,19 @@ ajoutant une durée de vie configurable (`AUTH_TOKEN_TTL`, en secondes).
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.authentication import TokenAuthentication
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
+
+
+class _ImpersonationToken:
+    """Jeton éphémère de session de support, stocké uniquement en cache."""
+
+    is_impersonation = True
+
+    def __init__(self, key: str):
+        self.key = key
 
 
 class ExpiringTokenAuthentication(TokenAuthentication):
@@ -24,7 +33,46 @@ class ExpiringTokenAuthentication(TokenAuthentication):
 
     keyword = "Token"
 
+    def authenticate(self, request):
+        result = super().authenticate(request)
+        if result:
+            user, token = result
+
+            # Une session d'impersonation est déjà ouverte par un Admin
+            # authentifié : elle ne doit pas être bloquée par l'obligation MFA
+            # du compte cible (support/recette).
+            if getattr(token, "is_impersonation", False):
+                return result
+
+            from .mfa import user_has_confirmed_mfa, user_requires_mfa
+
+            # Les comptes à privilèges doivent configurer leur MFA avant
+            # d'accéder au reste de l'API. Les routes /mfa/ restent accessibles
+            # pour permettre l'enrôlement, ainsi que la déconnexion.
+            allowed = (
+                request.path.startswith("/api/v1/mfa/")
+                or request.path.startswith("/api/v1/logout/")
+            )
+            if user_requires_mfa(user) and not user_has_confirmed_mfa(user) and not allowed:
+                raise PermissionDenied(
+                    "Configuration MFA requise. Activez la double authentification pour continuer."
+                )
+        return result
+
     def authenticate_credentials(self, key):
+        # Jeton d'impersonation : il n'existe pas en base, uniquement en cache.
+        target_id = cache.get(f"impersonation_token:{key}")
+        if target_id is not None:
+            from users.models import User
+
+            try:
+                user = User.objects.get(pk=target_id, is_active=True)
+            except User.DoesNotExist:
+                raise AuthenticationFailed(
+                    "Session de support expirée. Reconnectez-vous."
+                )
+            return user, _ImpersonationToken(key)
+
         user, token = super().authenticate_credentials(key)
 
         ttl = getattr(settings, "AUTH_TOKEN_TTL", None)

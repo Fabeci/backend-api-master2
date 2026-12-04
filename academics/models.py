@@ -491,6 +491,13 @@ class Matiere(models.Model):
         null=True,
         blank=True,
     )
+    filiere = models.ForeignKey(
+        "Filiere",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="matieres",
+    )
     nom = models.CharField(max_length=255)
     description = models.TextField(null=True, blank=True)
     est_actif = models.BooleanField(default=True)

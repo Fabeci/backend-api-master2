@@ -10,6 +10,9 @@ app = Celery('master_backend_api')
 # Charger la config depuis Django settings
 app.config_from_object('django.conf:settings', namespace='CELERY')
 
+from .observability import init_sentry  # noqa: E402
+init_sentry()
+
 # Auto-découverte des tâches dans toutes les apps Django
 app.autodiscover_tasks()
 

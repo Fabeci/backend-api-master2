@@ -144,9 +144,9 @@ class RecommendationEngine:
                     ).order_by('-created_at').first()
                 )
             # ✅ Rattacher aussi un quiz de remédiation existant (bouton « Passer le quiz »).
-            from analytics.models import QuizGenereClaude
+            from analytics.models import QuizGenereIA
             quiz = (
-                QuizGenereClaude.objects.filter(
+                QuizGenereIA.objects.filter(
                     apprenant=self.apprenant,
                     quiz_source__sequence_id=seq_id,
                 ).order_by('-created_at').first()

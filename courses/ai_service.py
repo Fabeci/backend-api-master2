@@ -2,6 +2,7 @@
 # ============================================================================
 # SERVICE IA — Proxy vers analytics (Claude)
 # Le vrai service est dans analytics/services/ai_claude_service.py
+# (nom historique ; le fournisseur réel est défini par settings.AI_PROVIDER).
 # ============================================================================
 
 import json
@@ -309,9 +310,9 @@ def traiter_demande_ai(ai_request) -> bool:
         ai_request.save(update_fields=['status', 'error_message', 'tokens_used', 'completed_at'])
         return False
 
-    ai_request.gpt_response = json.dumps(data, ensure_ascii=False)
+    ai_request.llm_response = json.dumps(data, ensure_ascii=False)
     ai_request.status       = 'success'
-    ai_request.save(update_fields=['status', 'gpt_response', 'tokens_used', 'completed_at'])
+    ai_request.save(update_fields=['status', 'llm_response', 'tokens_used', 'completed_at'])
 
     # Créer l'objet généré
     if ai_request.trigger == 'temps_long':

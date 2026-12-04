@@ -76,6 +76,8 @@ class _Builder:
         self.cur_seq = None
         self.cur_bloc = None
         self.cur_quiz = None
+        self.course_objectifs = ""
+        self.course_prerequis = ""
         self.warnings: list[str] = []
         self._first_heading = True
         self.skip_preamble = skip_preamble
@@ -87,6 +89,8 @@ class _Builder:
             m = {
                 "titre": f"Module {len(self.modules) + 1}",
                 "description": "",
+                "objectifs": "",
+                "prerequis": "",
                 "ordre": len(self.modules) + 1,
                 "sequences": [],
             }
@@ -99,6 +103,8 @@ class _Builder:
             s = {
                 "titre": "Introduction",
                 "description": "",
+                "objectifs": "",
+                "prerequis": "",
                 "ordre": len(self.cur_module["sequences"]) + 1,
                 "blocs": [],
                 "quizzes": [],
@@ -115,6 +121,8 @@ class _Builder:
                 "type_bloc": "html",
                 "contenu": "",
                 "url": "",
+                "objectifs": "",
+                "prerequis": "",
                 "est_obligatoire": True,
                 "est_visible": True,
             }
@@ -133,6 +141,8 @@ class _Builder:
             m = {
                 "titre": titre or f"Module {len(self.modules) + 1}",
                 "description": "",
+                "objectifs": "",
+                "prerequis": "",
                 "ordre": len(self.modules) + 1,
                 "sequences": [],
             }
@@ -145,6 +155,8 @@ class _Builder:
             s = {
                 "titre": titre or f"Séquence {len(self.cur_module['sequences']) + 1}",
                 "description": "",
+                "objectifs": "",
+                "prerequis": "",
                 "ordre": len(self.cur_module["sequences"]) + 1,
                 "blocs": [],
                 "quizzes": [],
@@ -161,6 +173,8 @@ class _Builder:
                 "type_bloc": "html",
                 "contenu": "",
                 "url": "",
+                "objectifs": "",
+                "prerequis": "",
                 "est_obligatoire": True,
                 "est_visible": True,
             }
@@ -174,7 +188,44 @@ class _Builder:
             self.cur_quiz = q
 
     # ── contenu ───────────────────────────────────────────────────────────
+    def _consume_meta(self, text: str) -> str:
+        """Extrait « Objectifs : … » / « Prérequis : … » du texte.
+
+        Les lignes reconnues alimentent le niveau courant (cours, module,
+        séquence ou bloc) ; le reste est conservé comme contenu.
+        """
+        if not text:
+            return text
+        kept = []
+        for line in str(text).splitlines():
+            m_obj = re.match(r"^\s*objectifs?(?:\s+(?:du|de la)\s+(?:cours|formation))?\s*[:\-]\s*(.*)$", line, re.I)
+            m_pre = re.match(r"^\s*pr[ée]requis(?:\s+(?:du|de la)\s+(?:cours|formation))?\s*[:\-]\s*(.*)$", line, re.I)
+            if m_obj or m_pre:
+                value = (m_obj or m_pre).group(1).strip()
+                if self.cur_bloc is not None:
+                    key = "objectifs" if m_obj else "prerequis"
+                    self.cur_bloc[key] = (self.cur_bloc.get(key, "") + " " + value).strip()
+                elif self.cur_seq is not None:
+                    key = "objectifs" if m_obj else "prerequis"
+                    self.cur_seq[key] = (self.cur_seq.get(key, "") + " " + value).strip()
+                elif self.cur_module is not None:
+                    key = "objectifs" if m_obj else "prerequis"
+                    self.cur_module[key] = (self.cur_module.get(key, "") + " " + value).strip()
+                else:
+                    if m_obj:
+                        self.course_objectifs = (self.course_objectifs + " " + value).strip()
+                    else:
+                        self.course_prerequis = (self.course_prerequis + " " + value).strip()
+                continue
+            kept.append(line)
+        return "\n".join(kept)
+
     def add_content(self, html: str, text: str = ""):
+        had_text = bool((text or "").strip())
+        text = self._consume_meta(text)
+        # Le paragraphe ne contenait que des métadonnées : ne pas créer de bloc vide.
+        if had_text and not text.strip():
+            return
         if self.cur_quiz is not None:
             if text:
                 self.cur_quiz["_text"] += text + "\n"
@@ -230,6 +281,8 @@ class _Builder:
 
         return {
             "titre": self.titre,
+            "objectifs": self.course_objectifs,
+            "prerequis": self.course_prerequis,
             "modules": self.modules,
             "stats": stats,
             "warnings": self.warnings,
@@ -681,6 +734,8 @@ def create_course_from_tree(user, meta: dict, tree: dict):
                 cours=cours,
                 titre=(m.get("titre") or "Module")[:255],
                 description=m.get("description") or "",
+                objectifs=m.get("objectifs") or "",
+                prerequis=m.get("prerequis") or "",
                 ordre=m.get("ordre") or 0,
             )
             for s in m.get("sequences", []):
@@ -688,6 +743,8 @@ def create_course_from_tree(user, meta: dict, tree: dict):
                     module=module,
                     titre=(s.get("titre") or "Séquence")[:255],
                     description=s.get("description") or "",
+                    objectifs=s.get("objectifs") or "",
+                    prerequis=s.get("prerequis") or "",
                     ordre=s.get("ordre") or 0,
                 )
                 for b in s.get("blocs", []):
@@ -697,6 +754,8 @@ def create_course_from_tree(user, meta: dict, tree: dict):
                         type_bloc=b.get("type_bloc") or "html",
                         ordre=b.get("ordre") or 0,
                         contenu_html=b.get("contenu") or "",
+                        objectifs=b.get("objectifs") or "",
+                        prerequis=b.get("prerequis") or "",
                         est_obligatoire=bool(b.get("est_obligatoire", True)),
                         est_visible=bool(b.get("est_visible", True)),
                     )

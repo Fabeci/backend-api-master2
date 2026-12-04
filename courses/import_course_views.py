@@ -15,6 +15,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.views import APIView
 
 from core.rbac import RBACPermission
+from core.import_messages import MESSAGE_FICHIER_INVALIDE, detail_fichier_invalide
 
 from courses import async_import, import_course
 from courses.utils import can_create_in_context
@@ -34,6 +35,8 @@ META_FIELDS = (
     "date_fin",
     "statut",
     "image",
+    "objectifs",
+    "prerequis",
 )
 
 
@@ -61,6 +64,8 @@ def _preview(tree: dict, complet: bool = False) -> dict:
                 item = {"titre": b.get("titre"), "type_bloc": b.get("type_bloc")}
                 if complet:
                     item["contenu"] = b.get("contenu") or ""
+                    item["objectifs"] = b.get("objectifs") or ""
+                    item["prerequis"] = b.get("prerequis") or ""
                 blocs.append(item)
             quizzes = []
             for q in s.get("quizzes", []):
@@ -71,12 +76,23 @@ def _preview(tree: dict, complet: bool = False) -> dict:
                 quizzes.append(item)
             sequences.append({
                 "titre": s.get("titre"),
+                "description": s.get("description") or "",
+                "objectifs": s.get("objectifs") or "",
+                "prerequis": s.get("prerequis") or "",
                 "blocs": blocs,
                 "quizzes": quizzes,
             })
-        modules.append({"titre": m.get("titre"), "sequences": sequences})
+        modules.append({
+            "titre": m.get("titre"),
+            "description": m.get("description") or "",
+            "objectifs": m.get("objectifs") or "",
+            "prerequis": m.get("prerequis") or "",
+            "sequences": sequences,
+        })
     return {
         "titre": tree.get("titre"),
+        "objectifs": tree.get("objectifs") or "",
+        "prerequis": tree.get("prerequis") or "",
         "stats": tree.get("stats") or {},
         "warnings": tree.get("warnings") or [],
         "modules": modules,
@@ -193,6 +209,8 @@ def _sanitize_tree(raw_modules):
                     "type_bloc": type_bloc,
                     "contenu": contenu,
                     "url": b.get("url") or "",
+                    "objectifs": (b.get("objectifs") or "")[:4000],
+                    "prerequis": (b.get("prerequis") or "")[:4000],
                     "ordre": len(blocs) + 1,
                     "est_obligatoire": bool(b.get("est_obligatoire", True)),
                     "est_visible": bool(b.get("est_visible", True)),
@@ -230,6 +248,8 @@ def _sanitize_tree(raw_modules):
             sequences.append({
                 "titre": (s.get("titre") or "Séquence")[:255],
                 "description": s.get("description") or "",
+                "objectifs": (s.get("objectifs") or "")[:4000],
+                "prerequis": (s.get("prerequis") or "")[:4000],
                 "blocs": blocs,
                 "quizzes": quizzes,
                 "ordre": len(sequences) + 1,
@@ -237,6 +257,8 @@ def _sanitize_tree(raw_modules):
         out.append({
             "titre": (m.get("titre") or "Module")[:255],
             "description": m.get("description") or "",
+            "objectifs": (m.get("objectifs") or "")[:4000],
+            "prerequis": (m.get("prerequis") or "")[:4000],
             "sequences": sequences,
             "ordre": len(out) + 1,
         })
@@ -389,8 +411,8 @@ class CoursImportAnalyseAPIView(APIView):
         except Exception as exc:
             logger.exception("Analyse du cours importé échouée (%s)", getattr(f, "name", "?"))
             return api_error(
-                "Impossible d'analyser le document.",
-                errors={"detail": str(exc)},
+                MESSAGE_FICHIER_INVALIDE,
+                errors={"detail": detail_fichier_invalide(f)},
                 http_status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -436,8 +458,8 @@ class CoursImportCreateAPIView(APIView):
         except Exception as exc:
             logger.exception("Analyse du cours importé échouée (%s)", getattr(f, "name", "?"))
             return api_error(
-                "Impossible d'analyser le document.",
-                errors={"detail": str(exc)},
+                MESSAGE_FICHIER_INVALIDE,
+                errors={"detail": detail_fichier_invalide(f)},
                 http_status=status.HTTP_400_BAD_REQUEST,
             )
 

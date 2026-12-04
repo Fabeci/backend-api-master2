@@ -18,11 +18,13 @@ de la plateforme SOMAPRO (LMS).
 | `05-matrice-tracabilite.md` | Exigences → tests → statut |
 | `06-analyse-statique.md` | Analyse SonarQube (3 passes, avant/après, triage) |
 | `07-tests-securite.md` | Tests d'attaques : SQLi, XSS, IDOR, mass assignment, auth, upload, CORS, dépendances |
+| `08-fiche-utilisateur.md` | API agrégée de fiche utilisateur, périmètres et tests dédiés |
+| `09-tests-unitaires.md` | Campagne unitaire : 236 tests backend + 55 tests frontend, couverture et extraits AAA |
 | `raw/` | Sorties brutes (coverage, perf, sécurité, Karma, SonarQube) |
 
 ## Commandes de reproduction
 
-### Backend — suite complète (201 tests)
+### Backend — suite complète (236 tests)
 
 ```bash
 docker compose run --rm --no-deps backend \
@@ -41,17 +43,12 @@ docker compose run --rm --no-deps backend sh -c "
 "
 ```
 
-### Frontend — suite critique (33 tests)
+### Frontend — suite critique (55 tests)
 
 ```bash
 # Chromium requis dans le conteneur : apt-get install -y chromium
 docker compose exec -e CHROME_BIN=/usr/bin/chromium frontend \
-  npx ng test --watch=false --browsers=ChromeHeadlessNoSandbox \
-  --ts-config=tsconfig.spec.critical.json \
-  --include='src/app/services/cours/chat-tuteur/**/*.spec.ts' \
-  --include='src/app/components/courses/cours/cours-detail/course-player/chat-tuteur/**/*.spec.ts' \
-  --include='src/app/services/notifications/**/*.spec.ts' \
-  --include='src/app/interceptors/offline-cache.interceptor.spec.ts'
+  npm run test:unit
 ```
 
 ### Sécurité
@@ -87,9 +84,9 @@ python3 scripts/tests/perf_api.py --duration 20 --concurrency 10
 
 | Catégorie | Résultat réel |
 |---|---|
-| Tests backend | **201 / 201 réussis** (176 s) |
-| Tests frontend critiques | **33 / 33 réussis** |
-| Couverture backend (code applicatif) | **40 %** global ; **69–98 %** sur les modules critiques |
+| Tests backend | **236 / 236 réussis** (136 s) |
+| Tests frontend critiques | **55 / 55 réussis** |
+| Couverture backend (code applicatif) | **43 %** global ; **74–98 %** sur les modules critiques |
 | Sécurité (tests d'attaque) | **19 / 19 réussis** — voir `07-tests-securite.md` |
 | Audit dépendances | **35 vulnérabilités npm**, **198 avis pip** — plan de montée de version à prévoir |
 | Analyse statique (SonarQube) | **2 vulnérabilités** (Docker de dev) · **0 blocker** · *quality gate* **Passed** · couverture **39,4 %** |

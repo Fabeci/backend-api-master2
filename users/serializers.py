@@ -674,6 +674,24 @@ class ApprenantCrudSerializer(BaseUserCrudSerializer):
     tuteur = serializers.SerializerMethodField(read_only=True)
     institution = serializers.SerializerMethodField(read_only=True)
 
+    # Classe issue de la dernière inscription (lecture seule)
+    classe = serializers.SerializerMethodField(read_only=True)
+    classe_nom = serializers.SerializerMethodField(read_only=True)
+
+    def _derniere_inscription(self, obj):
+        try:
+            return obj.inscriptions_scolaires.order_by('-id').first()
+        except Exception:
+            return None
+
+    def get_classe(self, obj):
+        ins = self._derniere_inscription(obj)
+        return ins.classe_id if ins and ins.classe_id else None
+
+    def get_classe_nom(self, obj):
+        ins = self._derniere_inscription(obj)
+        return getattr(ins.classe, 'nom', None) if ins and ins.classe_id else None
+
     def get_groupe(self, obj):
         g = getattr(obj, "groupe", None)
         if not g:
@@ -704,6 +722,7 @@ class ApprenantCrudSerializer(BaseUserCrudSerializer):
             "tuteur",    "tuteur_id",
             "institution",
             "groupe",    "groupe_id",
+            "classe",    "classe_nom",
             "inscription_annee_scolaire",
             "inscription_classe",
         ]

@@ -49,6 +49,9 @@ _SUPER = []  # MONO-ÉTABLISSEMENT : plus de SuperAdmin
 _ADMIN_SA = ["Admin"]
 _STAFF = ["Admin", "Responsable"]
 _CONTENT_MAKERS = ["Formateur"]  # ✅ Responsable = LECTURE SEULE (spec)
+# Le Responsable peut créer/modifier un cours pour y affecter un formateur,
+# sans pour autant gérer tout le contenu pédagogique (modules, séquences...).
+_COURSE_MANAGERS = ["Responsable", "Formateur"]
 
 ROLE_PERMISSIONS: dict = {
     "admins":      {"view": _ADMIN_SA, "create": _ADMIN_SA, "edit": _ADMIN_SA, "delete": _ADMIN_SA},
@@ -79,7 +82,7 @@ ROLE_PERMISSIONS: dict = {
     "semestres":   {"view": _STAFF + ["Formateur"], "create": _STAFF, "edit": _STAFF, "delete": _STAFF},
     "ues":         {"view": _STAFF + ["Formateur"], "create": _STAFF, "edit": _STAFF, "delete": _STAFF},
     "cours":      {"view": _ADMIN_SA + ["Responsable", "Formateur", "Apprenant", "Parent"],
-                   "create": _CONTENT_MAKERS, "edit": _CONTENT_MAKERS, "delete": _CONTENT_MAKERS},
+                   "create": _COURSE_MANAGERS, "edit": _COURSE_MANAGERS, "delete": _COURSE_MANAGERS},
     "modules":    {"view": _ADMIN_SA + ["Responsable", "Formateur", "Apprenant", "Parent"],
                    "create": _CONTENT_MAKERS, "edit": _CONTENT_MAKERS, "delete": _CONTENT_MAKERS},
     "sequences":  {"view": _ADMIN_SA + ["Responsable", "Formateur", "Apprenant", "Parent"],
@@ -99,7 +102,9 @@ ROLE_PERMISSIONS: dict = {
                     "delete": _ADMIN_SA + ["Formateur"]},
     # L'Admin peut LIRE (vue d'ensemble) ; la gestion reste réservée aux formateurs.
     "planAction":  {"view": ["SuperAdmin", "Admin", "Responsable", "Formateur", "Apprenant", "Parent"],
-                    "create": ["SuperAdmin", "Formateur"], "edit": ["SuperAdmin", "Formateur"], "delete": ["SuperAdmin", "Formateur"]},
+                    "create": ["SuperAdmin", "Formateur", "Responsable"],
+                    "edit": ["SuperAdmin", "Formateur", "Responsable"],
+                    "delete": ["SuperAdmin", "Formateur", "Responsable"]},
     "evaluations": {"view": ["SuperAdmin", "Admin", "Responsable", "Formateur", "Apprenant", "Parent"],
                     "create": _CONTENT_MAKERS, "edit": _CONTENT_MAKERS, "delete": _CONTENT_MAKERS},
     "quiz":       {"view": ["SuperAdmin", "Admin", "Responsable", "Formateur", "Apprenant"],

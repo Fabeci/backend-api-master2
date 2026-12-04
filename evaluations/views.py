@@ -701,6 +701,9 @@ class EvaluationListCreateAPIView(APIView):
             cours_id = request.query_params.get('cours')
             enseignant_id = request.query_params.get('enseignant')
             est_publiee = request.query_params.get('publiee')
+            classe_id = request.query_params.get('classe')
+            groupe_id = request.query_params.get('groupe')
+            apprenant_id = request.query_params.get('apprenant')
 
             qs = Evaluation.objects.select_related('cours', 'enseignant').prefetch_related('questions').all()
 
@@ -776,6 +779,12 @@ class EvaluationListCreateAPIView(APIView):
                 qs = qs.filter(enseignant_id=enseignant_id)
             if est_publiee is not None:
                 qs = qs.filter(est_publiee=est_publiee.lower() == 'true')
+            if groupe_id:
+                qs = qs.filter(cours__groupe_id=groupe_id)
+            if classe_id:
+                qs = qs.filter(cours__groupe__classe_id=classe_id)
+            if apprenant_id:
+                qs = qs.filter(cours__inscriptions__apprenant_id=apprenant_id).distinct()
 
             return api_success(
                 "Liste des évaluations récupérée.",

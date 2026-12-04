@@ -12,6 +12,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.views import APIView
 
 from core.rbac import RBACPermission
+from core.import_messages import MESSAGE_FICHIER_INVALIDE, detail_fichier_invalide
 
 from academics import import_inscriptions_etab
 from academics.models import AnneeScolaire, Institution
@@ -86,8 +87,8 @@ class InscriptionEtabImportAnalyseAPIView(APIView):
         except Exception as exc:
             logger.exception("Analyse inscriptions établissement échouée (%s)", getattr(f, "name", "?"))
             return api_error(
-                "Impossible d'analyser le document.",
-                errors={"detail": str(exc)},
+                MESSAGE_FICHIER_INVALIDE,
+                errors={"detail": detail_fichier_invalide(f)},
                 http_status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -131,8 +132,8 @@ class InscriptionEtabImportCreateAPIView(APIView):
         except Exception as exc:
             logger.exception("Analyse inscriptions établissement échouée (%s)", getattr(f, "name", "?"))
             return api_error(
-                "Impossible d'analyser le document.",
-                errors={"detail": str(exc)},
+                MESSAGE_FICHIER_INVALIDE,
+                errors={"detail": detail_fichier_invalide(f)},
                 http_status=status.HTTP_400_BAD_REQUEST,
             )
 

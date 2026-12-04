@@ -940,9 +940,11 @@ class Participation(models.Model):
 
 
 # ============================================================================
-# PROGRESSION
+# PROGRESSION DE CONTENU / DÉBLOCAGE
 # ============================================================================
-
+# Ces modèles répondent à « ce contenu est-il terminé ? ». Les indicateurs de
+# suivi (pourcentage global, notes, quiz, historique) sont portés par l'app
+# `progress` (`progress.ProgressionApprenant`).
 class BlocProgress(models.Model):
     """Progression sur un bloc de contenu"""
     apprenant = models.ForeignKey(

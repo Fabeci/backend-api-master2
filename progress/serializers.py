@@ -53,12 +53,16 @@ class PlanActionSerializer(serializers.ModelSerializer):
         source='cours.titre',
         read_only=True
     )
+    apprenant_nom = serializers.CharField(source='apprenant.nom', read_only=True)
+    apprenant_prenom = serializers.CharField(source='apprenant.prenom', read_only=True)
     
     class Meta:
         model = PlanAction
         fields = [
             'id',
             'apprenant',
+            'apprenant_nom',
+            'apprenant_prenom',
             'cours',
             'cours_titre',
             'titre',

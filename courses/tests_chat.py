@@ -341,7 +341,7 @@ class ChatTuteurTests(TestCase):
         self.assertIn("event: done", corps)
 
     @patch("courses.services.chat_tuteur.stream_llm")
-    def test_stream_erreur_ia_persiste_le_statut(self, mocked_stream):
+    def test_stream_erreur_ia_replie_sur_le_contenu(self, mocked_stream):
         def flux_en_erreur(*args, **kwargs):
             yield {"type": "error", "message": "timeout"}
 
@@ -350,9 +350,11 @@ class ChatTuteurTests(TestCase):
             f"{API}/blocs/{self.bloc.id}/chat/stream/",
             {"contenu": "Explique-moi."}, format="json")
         corps = b"".join(r.streaming_content).decode()
-        self.assertIn("event: error", corps)
+        self.assertIn("event: delta", corps)
+        self.assertIn("event: done", corps)
         assistant = MessageTuteur.objects.filter(role="assistant").first()
-        self.assertEqual(assistant.statut, "erreur")
+        self.assertEqual(assistant.statut, "termine")
+        self.assertIn("mode local", assistant.contenu)
 
     def test_stream_bloque_pendant_evaluation(self):
         self._passage_evaluation(statut="en_cours")

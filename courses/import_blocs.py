@@ -111,6 +111,10 @@ _COL = {
     "url": "url", "lien": "url", "link": "url", "video": "url",
     "obligatoire": "obligatoire", "required": "obligatoire",
     "visible": "visible", "visibilite": "visible",
+    "objectifs": "objectifs", "objectif": "objectifs",
+    "objectifs_pedagogiques": "objectifs", "buts": "objectifs",
+    "prerequis": "prerequis", "prerequis_requis": "prerequis",
+    "pre_requis": "prerequis", "conditions": "prerequis",
 }
 
 
@@ -173,6 +177,8 @@ def _rows_to_blocs(rows):
             "type_bloc": type_bloc,
             "contenu": contenu,
             "url": cell("url"),
+            "objectifs": cell("objectifs"),
+            "prerequis": cell("prerequis"),
             "est_obligatoire": _bool(cell("obligatoire"), True),
             "est_visible": _bool(cell("visible"), True),
         })
@@ -197,7 +203,7 @@ def _parse_text(text):
         s = line.rstrip()
         if s.strip().startswith("```"):
             if cur is None:
-                cur = {"titre": "Bloc de code", "type_bloc": "code", "contenu": "", "url": "", "ordre": len(blocs) + 1, "est_obligatoire": True, "est_visible": True}
+                cur = {"titre": "Bloc de code", "type_bloc": "code", "contenu": "", "url": "", "objectifs": "", "prerequis": "", "ordre": len(blocs) + 1, "est_obligatoire": True, "est_visible": True}
             in_code = not in_code
             cur["type_bloc"] = "code"
             continue
@@ -208,9 +214,17 @@ def _parse_text(text):
         m = re.match(r"^\s*(?:#+\s*|bloc\s*\d+\s*[:\-\.]\s*|titre\s*[:\-]\s*)(.+)$", s, re.IGNORECASE)
         if m and len(s.strip()) < 160:
             flush()
-            cur = {"titre": m.group(1).strip(), "type_bloc": "texte", "contenu": "", "url": "", "ordre": len(blocs) + 1, "est_obligatoire": True, "est_visible": True}
+            cur = {"titre": m.group(1).strip(), "type_bloc": "texte", "contenu": "", "url": "", "objectifs": "", "prerequis": "", "ordre": len(blocs) + 1, "est_obligatoire": True, "est_visible": True}
             continue
         if cur is None:
+            continue
+        m_obj = re.match(r"^\s*objectifs?\s*[:\-]\s*(.*)$", s, re.IGNORECASE)
+        if m_obj:
+            cur["objectifs"] = (cur.get("objectifs", "") + " " + m_obj.group(1)).strip()
+            continue
+        m_pre = re.match(r"^\s*pr[ée]requis\s*[:\-]\s*(.*)$", s, re.IGNORECASE)
+        if m_pre:
+            cur["prerequis"] = (cur.get("prerequis", "") + " " + m_pre.group(1)).strip()
             continue
         cur["contenu"] += s + "\n"
 
@@ -445,7 +459,7 @@ def _docx_to_blocs(data):
     def _new(titre):
         nonlocal cur
         cur = {"ordre": len(blocs) + 1, "titre": titre, "type_bloc": "html", "contenu": "",
-               "url": "", "est_obligatoire": True, "est_visible": True}
+               "url": "", "objectifs": "", "prerequis": "", "est_obligatoire": True, "est_visible": True}
         blocs.append(cur)
 
     def _runs_html(p, base=None):
@@ -534,7 +548,7 @@ def _text_to_blocs(text, fallback_title):
             "titre": fallback_title or "Contenu importé",
             "type_bloc": "html",
             "contenu": _md_to_html(text) if md else _text_to_html(text),
-            "url": "", "est_obligatoire": True, "est_visible": True,
+            "url": "", "objectifs": "", "prerequis": "", "est_obligatoire": True, "est_visible": True,
         }]
     for b in blocs:
         b["contenu"] = _md_to_html(b["contenu"]) if md else _text_to_html(b["contenu"])

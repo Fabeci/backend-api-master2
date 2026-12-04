@@ -9,10 +9,13 @@ Principe :
 - Les autres utilisateurs voient automatiquement les données de l'année active
 """
 
+import uuid
+
 from django.utils.deprecation import MiddlewareMixin
 from django.core.cache import cache
 from academics.models import AnneeScolaire
 from users.models import Admin
+from core.request_context import request_id_var
 
 
 class AnneeScolaireMiddleware(MiddlewareMixin):
@@ -204,3 +207,25 @@ def filter_by_institution_and_annee(queryset, request):
     queryset = filter_by_institution(queryset, request)
     queryset = filter_by_annee_scolaire(queryset, request)
     return queryset
+
+class RequestIDMiddleware:
+    """Ajoute un identifiant de corrélation à chaque requête."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        request.request_id = request_id
+        token = request_id_var.set(request_id)
+        try:
+            try:
+                import sentry_sdk
+                sentry_sdk.set_tag("request_id", request_id)
+            except Exception:
+                pass
+            response = self.get_response(request)
+            response["X-Request-ID"] = request_id
+            return response
+        finally:
+            request_id_var.reset(token)

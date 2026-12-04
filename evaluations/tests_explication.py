@@ -132,10 +132,13 @@ class ExplicationErreurTests(TestCase):
         self.assertFalse(mocked.called)
 
     @patch("evaluations.views_explication.call_llm")
-    def test_erreur_ia_renvoie_502(self, mocked):
+    def test_erreur_ia_replie_sur_explication_locale(self, mocked):
         mocked.return_value = {"content": "", "error": "timeout"}
         r = self._appel()
-        self.assertEqual(r.status_code, 502)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertIn("Pourquoi votre réponse n'est pas correcte",
+                      r.data["data"]["explication"])
+        self.assertIsNotNone(r.data["data"]["source"])
 
     def test_question_invalide(self):
         r = self.as_(self.appr).post(

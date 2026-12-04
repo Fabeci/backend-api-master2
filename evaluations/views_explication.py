@@ -57,7 +57,11 @@ def _reponse_est_correcte(question: Question, reponse: ReponseQuestion) -> bool:
         )
         ids_choisis = set(reponse.choix_selectionnes.values_list("id", flat=True))
         return bool(ids_corrects) and ids_corrects == ids_choisis
-    return (reponse.points_obtenus or 0) > 0
+    # Texte / fichier : seule une note PLEINE signifie « réponse correcte ».
+    # Une note partielle (ex. 2/6) doit ouvrir droit à l'explication.
+    points = float(reponse.points_obtenus or 0)
+    total = float(question.points or 0)
+    return total > 0 and points >= total - 1e-6
 
 
 def _bloc_source(evaluation, enonce: str):
@@ -147,6 +151,44 @@ def _construire_prompt(passage, question, reponse, bonnes, bloc) -> str:
     return "\n\n".join(lignes)
 
 
+def _explication_locale(question, reponse, bonnes, bloc) -> str:
+    """Explication déterministe quand aucun fournisseur IA n'est disponible."""
+    choix = []
+    if reponse is not None:
+        try:
+            choix = [_texte(r.texte) for r in reponse.choix_selectionnes.all()]
+        except Exception:  # noqa: BLE001
+            choix = []
+    reponse_apprenant = " ; ".join(choix) if choix else _texte(
+        getattr(reponse, "reponse_texte", "") if reponse else ""
+    )
+    bonne_txt = " ; ".join(_texte(r.texte) for r in bonnes) if bonnes else ""
+
+    lignes = ["**Pourquoi votre réponse n'est pas correcte**"]
+    if reponse_apprenant:
+        lignes.append(f"Votre réponse : **{reponse_apprenant}**.")
+    else:
+        lignes.append("Vous n'avez pas fourni de réponse à cette question.")
+    if bonne_txt:
+        lignes.append(f"La bonne réponse est : **{bonne_txt}**.")
+
+    indication = _texte(getattr(question, "indication_reponse", ""))
+    extrait = _texte(
+        (getattr(bloc, "contenu_texte", "") or getattr(bloc, "contenu_html", "")) if bloc else ""
+    )[:900]
+    if indication:
+        lignes.append(f"\n**À retenir**\n\n{indication}")
+    elif extrait:
+        lignes.append(f"\n**À retenir (extrait du cours)**\n\n{extrait}")
+
+    lignes.append(
+        "\n**Méthode pour la prochaine fois**\n\n"
+        "Relisez la consigne, repérez le mot-clé de la question, puis comparez "
+        "chaque option avec la définition du cours avant de choisir."
+    )
+    return "\n".join(lignes)
+
+
 class PassageEvaluationExplicationAPIView(APIView):
     """POST {question_id} → explication pédagogique de l'erreur."""
     permission_classes = [IsAuthenticated]
@@ -197,17 +239,11 @@ class PassageEvaluationExplicationAPIView(APIView):
             json_mode=False,
             max_tokens=MAX_TOKENS,
         )
-        if resultat.get("error") or not (resultat.get("content") or "").strip():
-            return Response(
-                {
-                    "success": False,
-                    "status": status.HTTP_502_BAD_GATEWAY,
-                    "code": "AI_PROVIDER_ERROR",
-                    "message": "Impossible de générer l'explication. Réessayez.",
-                    "detail": resultat.get("error") or "Réponse vide",
-                },
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
+        explication = (resultat.get("content") or "").strip()
+        if resultat.get("error") or not explication:
+            # Repli local : le cours et le corrigé contiennent déjà l'essentiel.
+            explication = _explication_locale(question, reponse, bonnes, bloc)
+            resultat = {**resultat, "provider": "local", "model": "contenu", "degraded": True}
 
         try:
             from courses.models import EvenementTuteur
@@ -232,7 +268,7 @@ class PassageEvaluationExplicationAPIView(APIView):
                 else _texte(reponse.reponse_texte) if reponse else ""
             ),
             "bonnes_reponses": [_texte(r.texte) for r in bonnes],
-            "explication": resultat["content"].strip(),
+            "explication": explication,
             "source": (
                 {
                     "bloc_id": bloc.id,

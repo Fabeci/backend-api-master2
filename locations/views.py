@@ -22,6 +22,8 @@ class PaysViewSet(viewsets.ModelViewSet):
     queryset = Pays.objects.all()
     serializer_class = PaysSerializer
     permission_classes = [IsAdminRoleOrReadOnly]
+    # ✅ Tous les pays d'un coup (pas de pagination à 20) pour les sélecteurs.
+    pagination_class = None
 
     def destroy(self, request, *args, **kwargs):
         """MONO-ÉTABLISSEMENT : interdire la suppression d'un pays référencé.

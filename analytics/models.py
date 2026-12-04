@@ -179,7 +179,8 @@ class ModuleAnalyticsSummary(models.Model):
 
 class AIAnalysisRequest(models.Model):
     """
-    Historique de toutes les requêtes envoyées à Claude.
+    Historique des requêtes envoyées au fournisseur LLM configuré
+    (`settings.AI_PROVIDER` : Ollama, Claude, Gemini, OpenAI, Mistral ou mock).
     Sert à éviter les doublons, auditer les coûts et déboguer.
     """
     TRIGGER_CHOICES = [
@@ -211,7 +212,12 @@ class AIAnalysisRequest(models.Model):
     status  = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
 
     prompt_context = models.JSONField(default=dict, blank=True)
-    gpt_response  = models.TextField(blank=True)
+    # Réponse brute du fournisseur LLM configuré (Ollama, Claude, Gemini,
+    # OpenAI, Mistral ou mock).
+    llm_response = models.TextField(
+        blank=True,
+        help_text="Réponse brute du fournisseur LLM configuré.",
+    )
     error_message = models.TextField(blank=True)
 
     tokens_used   = models.PositiveIntegerField(default=0)
@@ -237,7 +243,7 @@ class AIAnalysisRequest(models.Model):
 
 class ContenuGenere(models.Model):
     """
-    Contenu adaptatif généré par Claude.
+    Contenu adaptatif généré par le fournisseur LLM configuré.
     Peut être : bloc simplifié, séquence adaptative, module de révision.
     """
     TYPE_CHOICES = [
@@ -593,9 +599,13 @@ class DropoutAlert(models.Model):
         return f'[{self.alert_type}] {self.apprenant} — risque={self.score_risque:.0f}%'
 
 
-class QuizGenereClaude(models.Model):
+class QuizGenereIA(models.Model):
     """
-    Quiz de remédiation généré par Claude.
+    Quiz de remédiation généré par IA.
+
+    Le modèle est indépendant du fournisseur et fonctionne avec Ollama,
+    Claude, Gemini, OpenAI, Mistral ou le mode mock via
+    `analytics.services.llm_provider`.
     """
     ai_request = models.OneToOneField(
         AIAnalysisRequest, on_delete=models.CASCADE,
@@ -603,11 +613,11 @@ class QuizGenereClaude(models.Model):
     )
     apprenant  = models.ForeignKey(
         'users.Apprenant', on_delete=models.CASCADE,
-        related_name='quiz_generes_claude'
+        related_name='quiz_generes_ia'
     )
     quiz_source = models.ForeignKey(
         'evaluations.Quiz', on_delete=models.SET_NULL,
-        null=True, blank=True, related_name='quiz_generes_claude'
+        null=True, blank=True, related_name='quiz_generes_ia'
     )
 
     titre        = models.CharField(max_length=300)
@@ -626,8 +636,8 @@ class QuizGenereClaude(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Quiz généré (Claude)'
-        verbose_name_plural = 'Quiz générés (Claude)'
+        verbose_name = 'Quiz généré par IA'
+        verbose_name_plural = 'Quiz générés par IA'
         ordering = ['-created_at']
 
     def __str__(self):
@@ -692,7 +702,7 @@ class RecommandationPedagogique(models.Model):
         null=True, blank=True, related_name='recommandations',
     )
     quiz_genere = models.ForeignKey(
-        QuizGenereClaude, on_delete=models.SET_NULL,
+        QuizGenereIA, on_delete=models.SET_NULL,
         null=True, blank=True, related_name='recommandations',
     )
     # Projection d'une intervention pédagogique (Phase 10)
@@ -1184,7 +1194,7 @@ class LearningIntervention(models.Model):
     competence     = models.ForeignKey('analytics.Competence', on_delete=models.CASCADE, null=True, blank=True, related_name='interventions')
 
     contenu_genere = models.ForeignKey(ContenuGenere, on_delete=models.SET_NULL, null=True, blank=True, related_name='interventions')
-    quiz_genere    = models.ForeignKey(QuizGenereClaude, on_delete=models.SET_NULL, null=True, blank=True, related_name='interventions')
+    quiz_genere    = models.ForeignKey(QuizGenereIA, on_delete=models.SET_NULL, null=True, blank=True, related_name='interventions')
 
     expires_at     = models.DateTimeField(null=True, blank=True)
     created_at     = models.DateTimeField(auto_now_add=True)

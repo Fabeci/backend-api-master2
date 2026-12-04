@@ -1,10 +1,12 @@
 # progress/views.py
 
+import logging
+
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from core.rbac import RBACPermission
+from core.rbac import RBACPermission, display_role
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -36,10 +38,23 @@ from .serializers import (
 from users.access_control import accessible_apprenants, user_can_access_apprenant
 from users.models import Apprenant
 
+logger = logging.getLogger(__name__)
+
 
 # ============================================================================
 # FONCTIONS UTILITAIRES (vos méthodes standards)
 # ============================================================================
+
+def _plan_action_admin_read_only(request):
+    """L'Admin consulte les plans d'action, mais ne les crée/modifie/supprime pas."""
+    if display_role(request.user) == "Admin":
+        return api_error(
+            "Les administrateurs peuvent consulter les plans d'action, "
+            "mais pas les créer, les modifier ou les supprimer.",
+            http_status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
+
 
 def api_success(message: str, data=None, http_status=status.HTTP_200_OK):
     """Réponse standardisée pour les succès"""
@@ -1170,14 +1185,59 @@ class PlanActionViewSet(viewsets.ModelViewSet):
                 http_status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
     
+    def _notifier_apprenant(self, plan, sender):
+        """Notifie l'apprenant qu'un plan d'action lui a été assigné."""
+        if sender is not None and str(getattr(sender, "pk", "")) == str(plan.apprenant_id):
+            return
+        try:
+            from notifications.models import (
+                Notification, TypeNotification, PrioriteNotification, EntityType,
+            )
+            priorites = {
+                "urgente": PrioriteNotification.CRITIQUE,
+                "haute": PrioriteNotification.HAUTE,
+                "basse": PrioriteNotification.BASSE,
+            }
+            echeance = (
+                plan.date_echeance.strftime("%d/%m/%Y")
+                if plan.date_echeance else None
+            )
+            cours = getattr(plan, "cours", None)
+            Notification.creer(
+                recipient=plan.apprenant,
+                sender=sender,
+                type_notif=TypeNotification.ASSIGNATION_COURS,
+                titre="Nouveau plan d'action",
+                message=(
+                    f"Un plan d'action « {plan.titre} » vous a été assigné."
+                    + (f" Échéance : {echeance}." if echeance else "")
+                ),
+                priorite=priorites.get(plan.priorite, PrioriteNotification.MOYENNE),
+                entity_type=EntityType.AUTRE,
+                entity_id=plan.pk,
+                action_url="/plans-action",
+                institution=(
+                    getattr(cours, "institution", None)
+                    or getattr(plan.apprenant, "institution", None)
+                ),
+                annee_scolaire=getattr(cours, "annee_scolaire", None),
+                groupe_deduplication=f"plan_action:{plan.pk}:{plan.apprenant_id}",
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("[plan_action] notification impossible", exc_info=True)
+
     def create(self, request, *args, **kwargs):
         """Créer un plan d'action"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         denied = _deny_foreign_apprenant(request)
         if denied:
             return denied
         serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
             instance = serializer.save()
+            self._notifier_apprenant(instance, request.user)
             response_serializer = PlanActionSerializer(instance)
             return api_success(
                 "Plan d'action créé avec succès",
@@ -1192,6 +1252,9 @@ class PlanActionViewSet(viewsets.ModelViewSet):
     
     def update(self, request, *args, **kwargs):
         """Mettre à jour un plan d'action"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data)
         if serializer.is_valid():
@@ -1210,6 +1273,9 @@ class PlanActionViewSet(viewsets.ModelViewSet):
     
     def partial_update(self, request, *args, **kwargs):
         """Mettre à jour partiellement un plan d'action"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=True)
         if serializer.is_valid():
@@ -1228,6 +1294,9 @@ class PlanActionViewSet(viewsets.ModelViewSet):
     
     def destroy(self, request, *args, **kwargs):
         """Supprimer un plan d'action"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         instance = self.get_object()
         instance.delete()
         return api_success(
@@ -1239,6 +1308,9 @@ class PlanActionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def marquer_termine(self, request, pk=None):
         """Marque le plan comme terminé"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         try:
             plan = self.get_object()
             plan.marquer_comme_termine()
@@ -1317,6 +1389,9 @@ class ObjectifPlanActionViewSet(viewsets.ModelViewSet):
     
     def create(self, request, *args, **kwargs):
         """Créer un objectif"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
             instance = serializer.save()
@@ -1333,6 +1408,9 @@ class ObjectifPlanActionViewSet(viewsets.ModelViewSet):
     
     def update(self, request, *args, **kwargs):
         """Mettre à jour un objectif"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data)
         if serializer.is_valid():
@@ -1350,6 +1428,9 @@ class ObjectifPlanActionViewSet(viewsets.ModelViewSet):
     
     def partial_update(self, request, *args, **kwargs):
         """Mettre à jour partiellement un objectif"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=True)
         if serializer.is_valid():
@@ -1367,6 +1448,9 @@ class ObjectifPlanActionViewSet(viewsets.ModelViewSet):
     
     def destroy(self, request, *args, **kwargs):
         """Supprimer un objectif"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         instance = self.get_object()
         instance.delete()
         return api_success(
@@ -1378,6 +1462,9 @@ class ObjectifPlanActionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def marquer_complete(self, request, pk=None):
         """Marque l'objectif comme complété"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         try:
             objectif = self.get_object()
             objectif.marquer_comme_complete()
@@ -1400,6 +1487,9 @@ class ObjectifPlanActionViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def marquer_incomplete(self, request, pk=None):
         """Marque l'objectif comme incomplet"""
+        denied = _plan_action_admin_read_only(request)
+        if denied:
+            return denied
         try:
             objectif = self.get_object()
             objectif.marquer_comme_incomplete()

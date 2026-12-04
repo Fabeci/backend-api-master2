@@ -7,12 +7,15 @@ apprenants qu'il est légitime de consulter :
 
 - lui-même (Apprenant) ;
 - ses enfants (Parent, via Apprenant.tuteur) ;
-- ceux de son institution (Admin / Responsable / Formateur) ;
+- ceux de son institution (Admin / Formateur) ;
+- ceux de son département (Responsable académique) ;
 - tout le monde (superuser / SuperAdmin).
 
 Ces helpers sont volontairement sans dépendance aux vues pour éviter les
 imports circulaires.
 """
+
+from django.db.models import Q
 
 from users.models import Apprenant
 
@@ -102,7 +105,26 @@ def accessible_apprenants(user):
         institution_ids = _institution_ids_for(user)
         if not institution_ids:
             return Apprenant.objects.none()
-        return _apprenants_in_institutions(institution_ids)
+        qs = _apprenants_in_institutions(institution_ids)
+        if key != "admin":
+            dept_id = getattr(user, "departement_id", None)
+            if not dept_id:
+                try:
+                    from users.models import ResponsableAcademique
+                    dept_id = ResponsableAcademique.objects.filter(pk=user.pk).values_list(
+                        "departement_id", flat=True
+                    ).first()
+                except Exception:
+                    dept_id = None
+            if dept_id:
+                qs = qs.filter(
+                    Q(groupe__classe__filieres__departement_id=dept_id)
+                    | Q(groupe__classe__filieres__domaine_etude__departement_id=dept_id)
+                    | Q(inscription_scolaire__classe__filieres__departement_id=dept_id)
+                    | Q(inscription_scolaire__classe__filieres__domaine_etude__departement_id=dept_id)
+                    | Q(inscriptions_cours__cours__departement_id=dept_id)
+                ).distinct()
+        return qs
 
     if key == "formateur":
         # ✅ PÉRIMÈTRE PÉDAGOGIQUE : un formateur n'accède qu'aux apprenants

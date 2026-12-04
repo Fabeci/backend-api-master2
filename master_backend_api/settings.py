@@ -37,6 +37,21 @@ AUTH_TOKEN_TTL = config('AUTH_TOKEN_TTL', default=14 * 24 * 3600, cast=int)
 # Délai d'inactivité au-delà duquel on repousse l'expiration du token (glissante).
 AUTH_TOKEN_RENEW_AFTER = config('AUTH_TOKEN_RENEW_AFTER', default=300, cast=int)
 
+# ── Authentification multifacteur (TOTP) ───────────────────────────────────
+# Clé Fernet dédiée au chiffrement des secrets TOTP. En développement, une clé
+# dérivée de SECRET_KEY est utilisée si la variable est absente.
+MFA_ENCRYPTION_KEY = config('MFA_ENCRYPTION_KEY', default='')
+MFA_ENFORCED_ROLES = [
+    role.strip()
+    for role in config(
+        'MFA_ENFORCED_ROLES',
+        default='Admin,ResponsableAcademique,Responsable',
+    ).split(',')
+    if role.strip()
+]
+MFA_CHALLENGE_TTL = config('MFA_CHALLENGE_TTL', default=300, cast=int)
+MFA_MAX_ATTEMPTS = config('MFA_MAX_ATTEMPTS', default=5, cast=int)
+
 # ✅ ALLOWED_HOSTS piloté par l'environnement (défauts sûrs).
 ALLOWED_HOSTS = [
     h.strip()
@@ -48,6 +63,52 @@ ALLOWED_HOSTS = [
 ]
 if DEBUG:
     ALLOWED_HOSTS += ['testserver']
+
+# ── Supervision centralisée ─────────────────────────────────────────────────
+SENTRY_DSN = config('SENTRY_DSN', default='')
+SENTRY_ENVIRONMENT = config(
+    'SENTRY_ENVIRONMENT',
+    default='development' if DEBUG else 'production',
+)
+SENTRY_RELEASE = config('SENTRY_RELEASE', default='')
+SENTRY_TRACES_SAMPLE_RATE = config('SENTRY_TRACES_SAMPLE_RATE', default=0.05, cast=float)
+SENTRY_PROFILE_SESSION_SAMPLE_RATE = config('SENTRY_PROFILE_SESSION_SAMPLE_RATE', default=0.0, cast=float)
+SENTRY_PROFILE_LIFECYCLE = config('SENTRY_PROFILE_LIFECYCLE', default='trace')
+
+LOG_LEVEL = config('LOG_LEVEL', default='INFO').upper()
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'json': {'()': 'core.logging.JsonFormatter'},
+    },
+    'filters': {
+        'request_id': {'()': 'core.logging.RequestIDFilter'},
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'json',
+            'filters': ['request_id'],
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': LOG_LEVEL,
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': LOG_LEVEL,
+            'propagate': False,
+        },
+        'django.server': {
+            'handlers': ['console'],
+            'level': LOG_LEVEL,
+            'propagate': False,
+        },
+    },
+}
 
 
 # Application definition
@@ -94,6 +155,7 @@ SITE_ID = 1
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     'django.middleware.security.SecurityMiddleware',
+    'core.middleware.RequestIDMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -132,22 +194,19 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 # Database
-# https://docs.djangoproject.com/en/4.2/ref/settings/#databases
+# https://docs.djangoproject.com/en/5.1/ref/settings/#databases
+#
+# PostgreSQL est le moteur par défaut (développement et production).
+# SQLite reste uniquement disponible sur demande explicite (tests/CI ou secours) :
+#   DB_ENGINE=sqlite
+DB_ENGINE = config('DB_ENGINE', default='postgres').strip().lower()
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-        'OPTIONS': {
-            'timeout': 30,
-        },
-    }
-}
+if DB_ENGINE in ('postgres', 'postgresql'):
+    _postgres_options = {}
+    _sslmode = config('POSTGRES_SSLMODE', default='').strip()
+    if _sslmode:
+        _postgres_options['sslmode'] = _sslmode
 
-# ✅ Base PostgreSQL optionnelle (recommandée en production) :
-#   DB_ENGINE=postgres + POSTGRES_DB / POSTGRES_USER / POSTGRES_PASSWORD /
-#   POSTGRES_HOST / POSTGRES_PORT
-if config('DB_ENGINE', default='sqlite').strip().lower() in ('postgres', 'postgresql'):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -156,13 +215,24 @@ if config('DB_ENGINE', default='sqlite').strip().lower() in ('postgres', 'postgr
             'PASSWORD': config('POSTGRES_PASSWORD', default=''),
             'HOST': config('POSTGRES_HOST', default='127.0.0.1'),
             'PORT': config('POSTGRES_PORT', default='5432'),
-            'CONN_MAX_AGE': 60,
+            'CONN_MAX_AGE': config('POSTGRES_CONN_MAX_AGE', default=60, cast=int),
+            'CONN_HEALTH_CHECKS': True,
+            'OPTIONS': _postgres_options,
         }
     }
-
-# ✅ Base MySQL / MariaDB (cPanel mutualisé) :
-#   DB_ENGINE=mysql + MYSQL_DB / MYSQL_USER / MYSQL_PASSWORD / MYSQL_HOST
-if config('DB_ENGINE', default='sqlite').strip().lower() in ('mysql', 'mariadb'):
+elif DB_ENGINE == 'sqlite':
+    # Uniquement pour les tests automatisés ou un dépannage local explicite.
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': config('SQLITE_PATH', default=str(BASE_DIR / 'db.sqlite3')),
+            'OPTIONS': {
+                'timeout': 30,
+            },
+        }
+    }
+elif DB_ENGINE in ('mysql', 'mariadb'):
+    # Compatibilité cPanel : MySQL/MariaDB reste supporté explicitement.
     import pymysql
     pymysql.install_as_MySQLdb()
     DATABASES = {
@@ -177,6 +247,11 @@ if config('DB_ENGINE', default='sqlite').strip().lower() in ('mysql', 'mariadb')
             'CONN_MAX_AGE': 60,
         }
     }
+else:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured(
+        f"DB_ENGINE invalide : {DB_ENGINE!r}. Valeurs acceptées : postgres, sqlite, mysql."
+    )
 
 # ✅ Limites d'upload : au-delà, Django écrit sur disque (temp) au lieu de la RAM.
 DATA_UPLOAD_MAX_MEMORY_SIZE = config('DATA_UPLOAD_MAX_MEMORY_SIZE', default=10 * 1024 * 1024, cast=int)
@@ -237,6 +312,7 @@ REST_FRAMEWORK = {
         'resend_code': '3/minute',
         'verify_email': '10/minute',
         'chat_tuteur': '40/hour',  # assistant pédagogique (chat par bloc)
+        'mfa_verify': '10/minute',
     },
 }
 
@@ -264,8 +340,7 @@ DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default=EMAIL_HOST_USER or 'no
 EMAIL_FAIL_SILENTLY = config('EMAIL_FAIL_SILENTLY', default=True, cast=bool)
 
 FRONTEND_BASE_URL = 'http://localhost:4200'
-ACCOUNT_EMAIL_REQUIRED = True
-ACCOUNT_USERNAME_REQUIRED = False
+ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']
 ACCOUNT_LOGIN_METHODS = {'email'}
 ACCOUNT_EMAIL_VERIFICATION = 'mandatory'  # Vérification obligatoire
 ACCOUNT_LOGOUT_ON_GET = True  # Se déconnecter immédiatement sur demande
@@ -285,17 +360,15 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Dakar'
 
-DB_PATH = BASE_DIR / 'db.sqlite3'
-
-# Broker : Redis en production, SQLite en développement local uniquement
-# Pour passer en Redis : pip install redis  et définir REDIS_URL dans .env
-_REDIS_URL = config('REDIS_URL', default='')
+# Broker : Redis en production. En développement sans Redis, on reste en
+# mémoire (aucune dépendance à SQLite pour Celery).
+_REDIS_URL = config('REDIS_URL', default='').strip()
 if _REDIS_URL:
     CELERY_BROKER_URL = _REDIS_URL
     CELERY_RESULT_BACKEND = _REDIS_URL
 else:
-    CELERY_BROKER_URL = f'sqla+sqlite:///{DB_PATH}'
-    CELERY_RESULT_BACKEND = 'db+sqlite:///db.sqlite3'
+    CELERY_BROKER_URL = 'memory://'
+    CELERY_RESULT_BACKEND = 'cache+memory://'
 
 CELERY_TASK_ALWAYS_EAGER = False  # False = tâches asynchrones
 CELERY_TASK_EAGER_PROPAGATES = True

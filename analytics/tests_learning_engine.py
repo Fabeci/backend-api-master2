@@ -159,10 +159,10 @@ class Cas5ContenuExistant(_Base):
 
 class Cas6QuizExistant(_Base):
     def test_quiz_genere_disponible(self):
-        from analytics.models import QuizGenereClaude
+        from analytics.models import QuizGenereIA
         a = self.make_apprenant('c6@t.com')
         req = AIAnalysisRequest.objects.create(apprenant=a, sequence=self.seq, trigger='quiz_rate', status='success')
-        qg = QuizGenereClaude.objects.create(ai_request=req, apprenant=a, titre='Quiz', questions=[])
+        qg = QuizGenereIA.objects.create(ai_request=req, apprenant=a, titre='Quiz', questions=[])
         reco = RecommandationPedagogique.objects.create(
             apprenant=a, cours=self.cours, sequence_cible=self.seq, quiz_genere=qg,
             type_recommandation='quiz_supplementaire', message='m', priorite=1)

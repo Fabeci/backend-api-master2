@@ -429,6 +429,7 @@ class DomaineEtudeSerializer(serializers.ModelSerializer):
 class MatiereSerializer(serializers.ModelSerializer):
     institution = serializers.PrimaryKeyRelatedField(read_only=True)
     institution_nom = serializers.StringRelatedField(source="institution", read_only=True)
+    filiere_nom = serializers.StringRelatedField(source="filiere", read_only=True)
 
     class Meta:
         model = Matiere

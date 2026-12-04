@@ -1,11 +1,22 @@
+"""Modèles de feedback et de progression historique.
+
+``Progression``, ``HistoriqueProgression`` et ``PlanAction`` sont des modèles
+legacy : ils ne sont plus exposés par les URLs actuelles. La progression
+applicative active est portée par :
+
+- ``courses.BlocProgress`` / ``SequenceProgress`` / ``ModuleProgress`` /
+  ``CoursProgress`` pour la complétion et le déblocage du contenu ;
+- ``progress.ProgressionApprenant`` et ses modèles liés pour les indicateurs
+  de suivi, les quiz et les tableaux de bord.
+
+Les modèles legacy sont conservés pour la compatibilité des données et ne
+doivent pas être utilisés dans les nouveaux endpoints.
+"""
 from django.db import models
 from django.utils import timezone
 
 from courses.models import Session, Cours
 from evaluations.models import Evaluation
-
-
-# Create your models here.
 
 
 class Feedback(models.Model):
@@ -22,6 +33,8 @@ class Feedback(models.Model):
 
 
 class Progression(models.Model):
+    """Legacy : ancien pourcentage de progression, remplacé par progress.*."""
+
     apprenant = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='progressions')  # Référence à l'apprenant
     cours = models.ForeignKey('courses.Cours', on_delete=models.CASCADE, related_name='progressions')  # Référence à la session
     pourcentage = models.FloatField()  # Pourcentage de progression (0-100)
@@ -32,6 +45,8 @@ class Progression(models.Model):
 
 
 class HistoriqueProgression(models.Model):
+    """Legacy : historique de l'ancien modèle Progression."""
+
     progression = models.ForeignKey(Progression, on_delete=models.CASCADE, related_name='historique')
     date_changement = models.DateTimeField(auto_now_add=True)  # Date à laquelle le changement a été enregistré
     ancienne_progression = models.FloatField()  # Ancien pourcentage de progression
@@ -42,6 +57,8 @@ class HistoriqueProgression(models.Model):
 
 
 class PlanAction(models.Model):
+    """Legacy : remplacé par progress.PlanAction / ObjectifPlanAction."""
+
     progression = models.ForeignKey(Progression, on_delete=models.CASCADE, related_name='plans_actions')
     description = models.TextField()  # Description de l'action à entreprendre
     date_creation = models.DateTimeField(auto_now_add=True)  # Date à laquelle le plan d'action a été créé

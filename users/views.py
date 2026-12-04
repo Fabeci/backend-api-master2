@@ -1,11 +1,13 @@
 # users/views.py
 import hashlib
 import logging
+import secrets
 from django.contrib.auth.tokens import default_token_generator
 from django.db.models import Q
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.core.mail import send_mail
+from django.core.cache import cache
 from django.conf import settings
 from .models import User, ImpersonationLog
 from rest_framework.views import APIView
@@ -168,6 +170,58 @@ class ResendCodeAPIView(APIView):
         return api_success("Nouveau code d'activation envoyé par email.", data=serializer.save())
 
 
+def build_login_payload(user, request, token: str) -> dict:
+    """Charge utile de connexion commune au login et à la vérification MFA."""
+    photo_url = None
+    if getattr(user, "photo", None):
+        try:
+            photo_url = request.build_absolute_uri(user.photo.url)
+        except Exception:
+            photo_url = None
+
+    institution = getattr(user, "institution", None)
+    departement = getattr(user, "departement", None)
+    pays = getattr(user, "pays_residence", None)
+    annee = getattr(user, "annee_scolaire_active", None)
+
+    nombre_enfants = None
+    if getattr(getattr(user, "role", None), "name", "") == "Parent":
+        from .models import Apprenant
+        nombre_enfants = Apprenant.objects.filter(tuteur_id=user.id).count()
+
+    from parametres.services import securite_session_expiration_h
+    from .mfa import user_has_confirmed_mfa
+    session_expiration_minutes = securite_session_expiration_h(institution) * 60
+
+    return {
+        "token": token,
+        "session_expiration_minutes": session_expiration_minutes,
+        "mfa_enabled": user_has_confirmed_mfa(user),
+        "user": {
+            "id":                       user.id,
+            "email":                    user.email,
+            "nom":                      user.nom,
+            "prenom":                   user.prenom,
+            "telephone":                user.telephone,
+            "ville":                    getattr(user, "ville", None),
+            "photo":                    photo_url,
+            "role":                     getattr(user.role, "name", None),
+            "permissions":              list(getattr(user, "permissions", []) or []),
+            "is_staff":                 user.is_staff,
+            "is_superuser":             user.is_superuser,
+            "nombre_enfants":           nombre_enfants,
+            "institution_id":           getattr(user, "institution_id", None),
+            "institution":              {"id": institution.id, "nom": institution.nom} if institution else None,
+            "annee_scolaire_active_id": getattr(user, "annee_scolaire_active_id", None),
+            "annee_scolaire_active":    {"id": annee.id, "libelle": str(annee)} if annee else None,
+            "pays_residence":           {"id": pays.id, "nom": pays.nom, "code": pays.code} if pays else None,
+            "departement_id":           getattr(user, "departement_id", None),
+            "departement":              {"id": departement.id, "nom": departement.nom} if departement else None,
+            "mfa_enabled":              user_has_confirmed_mfa(user),
+        },
+    }
+
+
 class UserLoginAPIView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginRateThrottle]
@@ -206,65 +260,37 @@ class UserLoginAPIView(APIView):
             raise
         cache.delete(cle)
 
-        user  = serializer.validated_data["user"]
+        user = serializer.validated_data["user"]
         token = serializer.validated_data["token"]
+
+        from .mfa import user_has_confirmed_mfa, user_requires_mfa
+
+        # Si la MFA est active, le token n'est délivré qu'après le second facteur.
+        if user_has_confirmed_mfa(user):
+            challenge = secrets.token_urlsafe(32)
+            cache.set(
+                f"mfa_challenge:{challenge}",
+                user.pk,
+                timeout=getattr(settings, "MFA_CHALLENGE_TTL", 300),
+            )
+            return api_success(
+                "Code de vérification MFA requis.",
+                {
+                    "mfa_required": True,
+                    "challenge": challenge,
+                    "method": "totp",
+                },
+            )
 
         # Déclenche le signal user_logged_in pour la gamification et les analytics
         from django.contrib.auth.signals import user_logged_in
         user_logged_in.send(sender=user.__class__, request=request, user=user)
 
-        # ✅ Photo retournée dès le login avec URL absolue
-        photo_url = None
-        if getattr(user, "photo", None):
-            try:
-                photo_url = request.build_absolute_uri(user.photo.url)
-            except Exception:
-                photo_url = None
-
-        # Récupérer institution complète
-        institution = getattr(user, "institution", None)
-        departement = getattr(user, "departement", None)
-        pays = getattr(user, "pays_residence", None)
-        annee = getattr(user, "annee_scolaire_active", None)
-
-        # ✅ Parent : nombre d'enfants (permet au front de masquer cours/évaluations si aucun)
-        nombre_enfants = None
-        if getattr(getattr(user, "role", None), "name", "") == "Parent":
-            from .models import Apprenant
-            nombre_enfants = Apprenant.objects.filter(tuteur_id=user.id).count()
-
-        # ✅ Durée de session (inactivité) pilotée par Paramètres → Sécurité
-        #    (établissement > global). Le front l'utilise pour son minuteur.
-        from parametres.services import securite_session_expiration_h
-        session_expiration_minutes = securite_session_expiration_h(institution) * 60
-
+        data = build_login_payload(user, request, token)
+        data["mfa_setup_required"] = user_requires_mfa(user)
         return api_success(
             "Authentification réussie.",
-            data={
-                "token": token,
-                "session_expiration_minutes": session_expiration_minutes,
-                "user": {
-                    "id":                       user.id,
-                    "email":                    user.email,
-                    "nom":                      user.nom,
-                    "prenom":                   user.prenom,
-                    "telephone":                user.telephone,
-                    "ville":                    getattr(user, "ville", None),
-                    "photo":                    photo_url,          # ✅
-                    "role":                     getattr(user.role, "name", None),
-                    "permissions":              list(getattr(user, "permissions", []) or []),
-                    "is_staff":                 user.is_staff,
-                    "is_superuser":             user.is_superuser,
-                    "nombre_enfants":           nombre_enfants,
-                    "institution_id":           getattr(user, "institution_id", None),
-                    "institution":              {"id": institution.id, "nom": institution.nom} if institution else None,
-                    "annee_scolaire_active_id": getattr(user, "annee_scolaire_active_id", None),
-                    "annee_scolaire_active":    {"id": annee.id, "libelle": str(annee)} if annee else None,
-                    "pays_residence":           {"id": pays.id, "nom": pays.nom, "code": pays.code} if pays else None,
-                    "departement_id":           getattr(user, "departement_id", None),
-                    "departement":              {"id": departement.id, "nom": departement.nom} if departement else None,
-        },
-            },
+            data=data,
             http_status=status.HTTP_200_OK,
         )
 
@@ -334,7 +360,16 @@ class ImpersonateUserAPIView(APIView):
                 http_status=status.HTTP_403_FORBIDDEN,
             )
 
+        # Le jeton réel du compte cible est conservé pour la compatibilité,
+        # mais la session de support utilise un jeton éphémère en cache. Il ne
+        # peut donc pas être confondu avec une connexion normale du compte.
         token, _ = Token.objects.get_or_create(user=target)
+        session_key = secrets.token_urlsafe(32)
+        cache.set(
+            f"impersonation_token:{session_key}",
+            target.pk,
+            timeout=getattr(settings, "IMPERSONATION_SESSION_TTL", 8 * 3600),
+        )
 
         try:
             ImpersonationLog.objects.create(
@@ -361,7 +396,7 @@ class ImpersonateUserAPIView(APIView):
         return api_success(
             f"Connexion en tant que {target.prenom or ''} {target.nom or ''}".strip(),
             {
-                "token": token.key,
+                "token": session_key,
                 "impersonation": True,
                 "user": {
                     "id": target.pk,
@@ -614,20 +649,23 @@ class ApprenantViewSet(ProfileActionsMixin, BaseModelViewSet):
         if role_name == "Admin":
             return self._qs_base().filter(institution=inst) if inst else Apprenant.objects.none()
 
-        # ✅ Responsable : son DÉPARTEMENT (repli établissement si le
-        #    département n'a pas encore de structure académique liée).
+        # ✅ Responsable : TOUS les apprenants de son département, quel que
+        #    soit leur chemin de rattachement (groupe, inscription scolaire ou
+        #    cours suivi). Si le département n'est pas défini, repli établissement.
         if role_name in ["ResponsableAcademique", "Responsable", "Responsable Académique"]:
             if not inst:
                 return Apprenant.objects.none()
             dept_id, _ = _get_responsable_context(user)
-            if dept_id:
-                qs_dept = self._qs_base().filter(
-                    institution=inst,
-                    groupe__classe__filieres__domaine_etude__departement_id=dept_id,
-                ).distinct()
-                if qs_dept.exists():
-                    return qs_dept
-            return self._qs_base().filter(institution=inst)
+            if not dept_id:
+                return self._qs_base().filter(institution=inst)
+            dept_q = (
+                Q(groupe__classe__filieres__departement_id=dept_id)
+                | Q(groupe__classe__filieres__domaine_etude__departement_id=dept_id)
+                | Q(inscription_scolaire__classe__filieres__departement_id=dept_id)
+                | Q(inscription_scolaire__classe__filieres__domaine_etude__departement_id=dept_id)
+                | Q(inscriptions_cours__cours__departement_id=dept_id)
+            )
+            return self._qs_base().filter(institution=inst).filter(dept_q).distinct()
 
         if role_name == "Formateur":
 
@@ -742,28 +780,25 @@ class FormateurViewSet(ProfileActionsMixin, BaseModelViewSet):
         if role_name == "Admin":
             return self._qs_base().filter(institutions=inst) if inst else Formateur.objects.none()
 
-        # ✅ Responsable : formateurs assignés aux groupes de son département
+        # ✅ Responsable : TOUS les formateurs de son département (groupes,
+        #    affectations d'enseignement ou cours enseignés). Sans département
+        #    défini, repli sur l'établissement.
         if role_name in ["ResponsableAcademique", "Responsable", "Responsable Académique"]:
-            from users.models import ResponsableAcademique as RA
-            fresh = RA.objects.filter(pk=user.pk).values('departement_id', 'institution_id').first()
-            dept_id = fresh['departement_id'] if fresh else None
-            inst_id = fresh['institution_id'] if fresh else getattr(user, 'institution_id', None)
-
             dept_id, inst_id = _get_responsable_context(user)
-
             if not inst_id:
                 return Formateur.objects.none()
-
-            # ✅ Responsable : formateurs de SON DÉPARTEMENT (via leurs groupes),
-            #    avec repli établissement si le département n'a pas de structure.
-            if dept_id:
-                qs_dept = Formateur.objects.filter(
-                    institutions__id=inst_id,
-                    academics_groupes__classe__filieres__domaine_etude__departement_id=dept_id,
-                ).distinct()
-                if qs_dept.exists():
-                    return qs_dept
-            return Formateur.objects.filter(institutions__id=inst_id).distinct()
+            if not dept_id:
+                return Formateur.objects.filter(institutions__id=inst_id).distinct()
+            dept_q = (
+                Q(academics_groupes__classe__filieres__departement_id=dept_id)
+                | Q(academics_groupes__classe__filieres__domaine_etude__departement_id=dept_id)
+                | Q(groupes__classe__filieres__departement_id=dept_id)
+                | Q(groupes__classe__filieres__domaine_etude__departement_id=dept_id)
+                | Q(affectations_enseignement__groupe__classe__filieres__departement_id=dept_id)
+                | Q(affectations_enseignement__groupe__classe__filieres__domaine_etude__departement_id=dept_id)
+                | Q(cours_enseignes__departement_id=dept_id)
+            )
+            return self._qs_base().filter(institutions__id=inst_id).filter(dept_q).distinct()
 
         # Autres rôles authentifiés : lecture seule sur l'institution
         if inst:
@@ -915,3 +950,28 @@ class PasswordResetConfirmAPIView(APIView):
         Token.objects.filter(user=user).delete()
 
         return api_success("Mot de passe réinitialisé avec succès. Vous pouvez vous connecter.")
+
+
+class UserFicheAPIView(APIView):
+    """Fiche utilisateur agrégée, lue en une seule requête.
+
+    Le périmètre est calculé dans `users.fiche_utilisateur` : un utilisateur
+    hors périmètre renvoie 404 (et non 403) pour ne pas révéler son existence.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, user_id: int):
+        from .fiche_utilisateur import build_fiche, can_view_fiche, _load_target
+
+        target, role = _load_target(user_id)
+        if target is None or not can_view_fiche(request.user, target):
+            return api_error(
+                "Utilisateur introuvable.",
+                http_status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return api_success(
+            "Fiche utilisateur récupérée avec succès.",
+            data=build_fiche(request.user, target, role or "", request=request),
+        )
