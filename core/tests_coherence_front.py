@@ -120,6 +120,34 @@ class SuiviFormateurTests(_Base):
         self.assertEqual(self.lister(), [])
 
 
+class RecommandationsTests(_Base):
+    def recommander(self, apprenant):
+        from analytics.services.recommendation_engine import RecommendationEngine
+        return RecommendationEngine(apprenant).analyser_et_recommander()
+
+    def ouvrir(self, apprenant, bloc):
+        from analytics.models import BlocAnalytics
+        BlocAnalytics.objects.create(
+            apprenant=apprenant, bloc=bloc, sequence=bloc.sequence,
+            module=bloc.sequence.module, cours=self.cours)
+
+    def test_sequence_commencee_non_validee(self):
+        a = self.learner()
+        self.assertEqual(self.recommander(a), [])  # rien d'ouvert : rien à reprendre
+        self.ouvrir(a, self.b1)
+        self.ouvrir(a, self.b3)  # séquence encore verrouillée
+        recos = self.recommander(a)
+        self.assertEqual([r.sequence_cible_id for r in recos], [self.s1.pk])
+        self.assertIn('Vous avez commencé', recos[0].message)
+        self.assertEqual(self.recommander(a), [])
+
+    def test_cours_abandonne_ignore(self):
+        a = self.learner()
+        self.ouvrir(a, self.b1)
+        a.inscriptions_cours.update(statut='abandonne')
+        self.assertEqual(self.recommander(a), [])
+
+
 class FormatNoteTests(SimpleTestCase):
     def test_deux_decimales_virgule(self):
         self.assertEqual([_nombre(v) for v in (7.666666, 20.0, 12.5, 0)], ['7,67', '20', '12,5', '0'])

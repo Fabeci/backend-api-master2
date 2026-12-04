@@ -39,8 +39,8 @@ def _message_pour(reco: dict) -> str:
     raison = reco.get('raison') or ''
     if reco.get('priorite') == 4:
         return (
-            f"Vous n'avez pas encore travaillé « {titre} ». "
-            "Pensez à la découvrir pour avancer dans votre parcours."
+            f"Vous avez commencé « {titre} » sans l'avoir encore validée. "
+            "Reprenez-la pour avancer dans votre parcours."
         )
     return f"{raison} sur « {titre} ». Un contenu adapté est proposé pour vous aider."
 

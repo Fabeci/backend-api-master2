@@ -6,7 +6,7 @@
 #   1. Lacunes critiques non résolues
 #   2. Lacunes modérées non résolues
 #   3. Séquences en niveau "fragile" (tendance stable ou baisse)
-#   4. Séquences jamais évaluées dans les cours inscrits
+#   4. Séquences accessibles jamais évaluées dans les cours inscrits
 # ============================================================================
 import logging
 
@@ -48,29 +48,31 @@ def get_recommendations(apprenant, cours=None, max_results: int = 5) -> list:
     # ✅ Une séquence DÉJÀ VALIDÉE (blocs obligatoires terminés + quiz) ne doit
     #    plus être recommandée, même si une lacune/maîtrise ancienne subsiste.
     from courses.parcours_engine import build_parcours
-    _valide_cache: dict = {}
+    _seq_cache: dict = {}
 
-    def _seqs_validees(crs) -> set:
+    def _etats_sequences(crs) -> dict:
         if crs is None:
-            return set()
-        if crs.pk not in _valide_cache:
+            return {}
+        if crs.pk not in _seq_cache:
             try:
                 parc = build_parcours(apprenant, crs)
-                _valide_cache[crs.pk] = {
-                    s['sequence_id']
+                _seq_cache[crs.pk] = {
+                    s['sequence_id']: s
                     for m in parc.get('modules', [])
                     for s in m.get('sequences', [])
-                    if s.get('valide')
                 }
             except Exception as e:  # noqa: BLE001
                 logger.warning('[reco] parcours indisponible (cours %s) : %s', crs.pk, e)
-                _valide_cache[crs.pk] = set()
-        return _valide_cache[crs.pk]
+                _seq_cache[crs.pk] = {}
+        return _seq_cache[crs.pk]
 
-    def _est_validee(seq) -> bool:
+    def _etat(seq) -> dict:
         mod = getattr(seq, 'module', None)
         crs = getattr(mod, 'cours', None) if mod else None
-        return seq.pk in _seqs_validees(crs)
+        return _etats_sequences(crs).get(seq.pk, {})
+
+    def _est_validee(seq) -> bool:
+        return bool(_etat(seq).get('valide'))
 
     # ── Priorité 1 & 2 : lacunes actives ─────────────────────────────────────
     gap_qs = KnowledgeGap.objects.filter(
@@ -148,9 +150,11 @@ def get_recommendations(apprenant, cours=None, max_results: int = 5) -> list:
     if len(results) < max_results:
         try:
             from courses.models import InscriptionCours, Sequence
+            from courses.utils import INSCRIPTION_EN_FORMATION_STATUSES
 
             cours_ids_qs = (
-                InscriptionCours.objects.filter(apprenant=apprenant, statut='actif')
+                InscriptionCours.objects.filter(
+                    apprenant=apprenant, statut__in=INSCRIPTION_EN_FORMATION_STATUSES)
                 .values_list('cours_id', flat=True)
             )
             if cours:
@@ -172,7 +176,8 @@ def get_recommendations(apprenant, cours=None, max_results: int = 5) -> list:
             for seq in non_eval_seqs:
                 if len(results) >= max_results:
                     break
-                if _est_validee(seq):
+                # Une séquence verrouillée ne peut pas encore être travaillée.
+                if _est_validee(seq) or _etat(seq).get('verrouille'):
                     continue
                 mod = getattr(seq, 'module', None)
                 crs = getattr(mod, 'cours', None) if mod else None
